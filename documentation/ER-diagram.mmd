@@ -1,0 +1,106 @@
+erDiagram
+    MOVIES {
+        int id PK
+        int tmdb_id UK
+        string title
+        string description
+        int duration_minutes
+        string poster_url
+        int release_year
+    }
+    GENRES {
+        int id PK
+        string name UK
+    }
+    PEOPLE {
+        int id PK
+        int tmdb_person_id UK
+        string name
+    }
+    SCREENS {
+        int id PK
+        string type
+        int seat_rows
+        int seats_per_row
+        int aisle_after
+        decimal ticket_price
+    }
+    SHOWINGS {
+        int id PK
+        int movie_id FK
+        int screen_id FK
+        datetime show_datetime
+    }
+    MOVIE_CREDITS {
+        int id PK
+        int movie_id FK
+        int person_id FK
+        string role
+        int billing_order
+    }
+    NEWS {
+        int id PK
+        string title
+        string body
+        string image_path
+        date published_at
+    }
+    COMPANY_INFO {
+        int id PK
+        string tagline
+        string description
+        time opening_time
+        time closing_time
+        string street
+        string house_number
+        string postal_code
+        string city
+        string country
+        string phone
+    }
+    USERS {
+        int id PK
+        string name
+        string email UK
+        string password_hash
+        string role
+        int failed_logins
+        datetime locked_until
+    }
+    BOOKINGS {
+        int id PK
+        int user_id FK
+        int showing_id FK
+        string status
+        decimal price_per_seat
+        datetime created_at
+    }
+    BOOKING_SEATS {
+        int id PK
+        int booking_id FK
+        int showing_id FK
+        string seat_row
+        int seat_number
+    }
+    RATE_LIMITS {
+        int id PK
+        string ip
+        string action
+        datetime attempted_at
+    }
+
+    MOVIES ||--o{ MOVIE_GENRES : has
+    GENRES ||--o{ MOVIE_GENRES : contains
+    MOVIES ||--o{ MOVIE_CREDITS : has
+    PEOPLE ||--o{ MOVIE_CREDITS : contributes_to
+    MOVIES ||--o{ SHOWINGS : scheduled_as
+    SCREENS ||--o{ SHOWINGS : hosts
+    USERS ||--o{ BOOKINGS : makes
+    SHOWINGS ||--o{ BOOKINGS : booked_for
+    BOOKINGS ||--|{ BOOKING_SEATS : reserves
+    SHOWINGS ||--o{ BOOKING_SEATS : holds
+
+    MOVIE_GENRES {
+        int movie_id PK, FK
+        int genre_id PK, FK
+    }
