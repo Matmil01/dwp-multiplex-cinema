@@ -1,6 +1,7 @@
+-- Creates the tables and indexes used by Untitled Cinema
 SET default_storage_engine=InnoDB;
 
--- tmdb_id is the movie's id at TMDB, kept so an import can't create the same movie twice.
+-- Keep TMDB's movie number to avoid importing the same movie twice.
 CREATE TABLE movies (
    id INT AUTO_INCREMENT PRIMARY KEY,
    tmdb_id INT UNIQUE,
@@ -11,15 +12,14 @@ CREATE TABLE movies (
    poster_url VARCHAR(150)
 );
 
--- Lookup table: each genre name exists once, no matter how many movies use it.
+-- Store each genre name once, even when many movies share it.
 CREATE TABLE genres (
    id INT AUTO_INCREMENT PRIMARY KEY,
    name VARCHAR(20) NOT NULL UNIQUE
 );
 
--- Link table for the many-to-many between movies and genres: each row just says
--- "movie X has genre Y". The PRIMARY KEY on both columns together means the same pair
--- can't be inserted twice.
+-- Connect movies to genres. Each row says which genre belongs to which movie.
+-- The same genre cannot be added to the same movie twice.
 CREATE TABLE movie_genres (
    movie_id INT NOT NULL,
    genre_id INT NOT NULL,
@@ -28,15 +28,15 @@ CREATE TABLE movie_genres (
    FOREIGN KEY (genre_id) REFERENCES genres(id) ON DELETE CASCADE
 );
 
--- Lookup table for directors, writers and actors. One row per person, shared across movies.
+-- Store each person once so they can be connected to many movies.
 CREATE TABLE people (
    id INT AUTO_INCREMENT PRIMARY KEY,
    tmdb_person_id INT UNIQUE,
    name VARCHAR(100) NOT NULL
 );
 
--- Link table between movies and people, like movie_genres but with extra information per link:
--- role distinguishes director/writer/cast; billing_order ranks cast (1-4) and is unused for director/writer
+-- Connect people to movies and record whether each person is a director, writer, or cast member.
+-- Cast order controls whose name appears first; directors and writers do not have an order number.
 CREATE TABLE movie_credits (
    id INT AUTO_INCREMENT PRIMARY KEY,
    movie_id INT NOT NULL,
@@ -47,9 +47,8 @@ CREATE TABLE movie_credits (
    FOREIGN KEY (person_id) REFERENCES people(id) ON DELETE CASCADE
 );
 
--- one row per physical screen, identified only by its format (no separate display name column)
--- seat_rows/seats_per_row/aisle_after describe the seating grid; seats themselves are not stored per screen
--- (the seat picker draws the grid from these three numbers). ticket_price: one price per screen.
+-- One row for each screen. Its format identifies it, and the seat counts and aisle position describe its layout.
+-- The seat picker draws seats from these settings instead of storing every seat separately. Each screen has one price.
 CREATE TABLE screens (
    id INT AUTO_INCREMENT PRIMARY KEY,
    type VARCHAR(10) NOT NULL,
@@ -59,9 +58,8 @@ CREATE TABLE screens (
    ticket_price DECIMAL(6,2) NOT NULL
 );
 
--- A showing = one movie, on one screen, starting at one date+time. The end time is not
--- stored; it is worked out from the movie's duration_minutes when needed (see triggers.sql).
--- Deleting a movie or screen removes its showings too (CASCADE).
+-- A showing is one movie playing on one screen at a particular date and time.
+-- Its end time is worked out from the movie's length. Removing a movie or screen also removes its showings.
 CREATE TABLE showings (
    id INT AUTO_INCREMENT PRIMARY KEY,
    movie_id INT NOT NULL,
@@ -71,9 +69,9 @@ CREATE TABLE showings (
    FOREIGN KEY (screen_id) REFERENCES screens(id) ON DELETE CASCADE
 );
 
--- news table is standalone, no relation to the movies/screens/showings tables above
--- published_at gates public visibility: future dates stay hidden (see visible_news in views.sql).
--- image_path is the uploaded image's path inside public/, not the image itself.
+-- News articles are separate from the movie and showing information above.
+-- Articles dated in the future stay hidden from the public site (see visible_news in views.sql).
+-- image_path stores where an uploaded image is saved inside public/, not the image itself.
 CREATE TABLE news (
    id INT AUTO_INCREMENT PRIMARY KEY,
    title VARCHAR(100) NOT NULL,
@@ -82,9 +80,8 @@ CREATE TABLE news (
    published_at DATE NOT NULL
 );
 
--- single-row table holding admin-editable company info
--- There is one cinema, so there is one row, always id = 1 (no AUTO_INCREMENT). The CHECK
--- rule makes the database itself refuse a closing time earlier than the opening time.
+-- One row holds the cinema details that admins can change. Its id is always 1 because there is one cinema.
+-- The rule below stops the closing time from being earlier than the opening time.
 CREATE TABLE company_info (
    id INT PRIMARY KEY DEFAULT 1,
    tagline VARCHAR(150) NOT NULL,
@@ -100,10 +97,9 @@ CREATE TABLE company_info (
    CHECK (opening_time < closing_time)
 );
 
--- password_hash holds the output of PHP password_hash(), never the plain password
--- failed_logins counts wrong passwords in a row; locked_until blocks login until that time
--- email is UNIQUE so two accounts can't share one address. role defaults to 'customer';
--- the first admin is made by promoting a registered account (see seeddata.sql), never through the register form.
+-- Store a protected version of the password, not the password itself.
+-- failed_logins counts consecutive wrong passwords; locked_until says when another login attempt is allowed.
+-- Each email can belong to only one account. New accounts are customers; admin access is set up separately (see seeddata.sql).
 CREATE TABLE users (
    id INT AUTO_INCREMENT PRIMARY KEY,
    name VARCHAR(100) NOT NULL,
@@ -114,10 +110,9 @@ CREATE TABLE users (
    locked_until DATETIME NULL
 );
 
--- price_per_seat is copied from the screen at booking time so old invoices don't change when prices do
--- No ON DELETE CASCADE here on purpose: a user or showing with bookings cannot be deleted
--- (the database refuses), so paid bookings never silently disappear. status is 'paid' or
--- 'cancelled'; cancelled rows are kept for history. created_at fills itself in automatically.
+-- Copy the seat price into the booking so later price changes do not alter old invoices.
+-- Keep bookings if a user or showing is deleted: the database refuses those deletions, preserving booking history.
+-- Cancelled bookings stay here for history, and created_at is filled in automatically.
 CREATE TABLE bookings (
    id INT AUTO_INCREMENT PRIMARY KEY,
    user_id INT NOT NULL,
@@ -129,12 +124,10 @@ CREATE TABLE bookings (
    FOREIGN KEY (showing_id) REFERENCES showings(id)
 );
 
--- One row per seat in a booking (seat_row 'B' + seat_number 4 = seat B4).
--- showing_id repeats what bookings already knows (a deliberate 3NF exception): the UNIQUE key below needs it
--- to stop two bookings holding the same seat. Cancelling a booking deletes its seats, which frees them.
--- (3NF = "third normal form", a design rule saying don't store the same fact twice. It is bent
--- here because the UNIQUE rule can only look at columns in THIS table, and it is the one thing
--- that makes double-booking a seat truly impossible, even for two requests at the same instant.)
+-- One row for each reserved seat. Row B and seat number 4 together mean seat B4.
+-- showing_id could be found through the booking, but keeping it here lets the database stop two customers
+-- from booking the same seat, even if they try at the same time. This intentionally repeats a detail to enforce that rule.
+-- Cancelling a booking removes its seat rows, making those seats available again.
 CREATE TABLE booking_seats (
    id INT AUTO_INCREMENT PRIMARY KEY,
    booking_id INT NOT NULL,
@@ -146,9 +139,9 @@ CREATE TABLE booking_seats (
    FOREIGN KEY (showing_id) REFERENCES showings(id)
 );
 
--- One row per recent attempt at a spam-prone form (register, contact, login), per visitor IP.
--- public/index.php counts the rows in a time window and refuses the request once a limit is reached.
--- Standalone: no relation to other tables. Rows older than a day are deleted by the same code.
+-- Keep recent sign-up, contact, and login attempts for each IP address.
+-- The website counts attempts within a time period and blocks more once the limit is reached.
+-- These records are separate from the other tables. The website deletes attempts older than a day.
 CREATE TABLE rate_limits (
    id INT AUTO_INCREMENT PRIMARY KEY,
    ip VARCHAR(45) NOT NULL,
@@ -157,10 +150,8 @@ CREATE TABLE rate_limits (
    INDEX idx_rate_limits_lookup (action, ip, attempted_at)
 );
 
--- INDEXES: an index is a sorted lookup list the database keeps for a column, like the index
--- at the back of a book. Without one, finding rows by that column means reading the whole
--- table. These two cover the most common searches: showings filtered/sorted by time (every
--- schedule query) and movies sorted/searched by title (catalog lists, the admin filter).
--- The exam brief asks for at least two indexes used by the site.
+-- An index is like the list at the back of a book: it helps the database find matching records faster.
+-- These help with common searches: showings by time and movies by title.
+-- The exam requires at least two indexes that the website uses.
 CREATE INDEX idx_showings_show_datetime ON showings (show_datetime);
 CREATE INDEX idx_movies_title ON movies (title);

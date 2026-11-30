@@ -15,8 +15,8 @@ class Db
             self::$connection = new PDO($dsn, $db['user'], $db['password'], [
                 PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
                 PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-                // Puts NOW() and CURDATE() on PHP's clock; an offset like +02:00 works without the database's timezone tables.
-                // (PHP was set to Europe/Copenhagen in public/index.php; this makes the database agree.)
+        // Make MySQL’s idea of “now” line up with the website’s local time.
+        // Uses PHP's clock, so MySQL doesn't need extra time-zone data installed.
                 Pdo\Mysql::ATTR_INIT_COMMAND => "SET time_zone = '" . date('P') . "'",
             ]);
         }

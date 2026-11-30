@@ -1,21 +1,22 @@
 <?php
 
+// Handles seat selection, checkout, payment, booking confirmation, and the booking success page.
 class BookingController
 {
-    // The seat map page, before step 1.
+    // Show the seat map before booking begins.
     public function showSeats(int $showingId, ?int $userId): void
     {
-        // Admins get the read-only seat map (any showing, past or upcoming) instead of the booking picker.
+        // Admins can view seats but cannot book them, so send them to the admin seat map.
         if (($_SESSION['role'] ?? '') === 'admin') {
             header('Location: /admin/showing-seats?showing=' . $showingId);
             exit;
         }
 
-        // `$this->` calls another function in this same object (compare `self::` for static ones).
+        // Check that the showing exists and has not started before showing its seats.
         $showing = $this->bookableShowing($showingId, $userId);
 
         if ($showing) {
-            // Coming back from the review page via "Change seats": start with the seats already chosen.
+            // If the customer chose "Change seats" on checkout, select their earlier choices again.
             $checkout = $_SESSION['checkout'] ?? null;
             $selectedSeats = $checkout && (int) $checkout['showing_id'] === (int) $showing['id'] ? $checkout['seats'] : [];
 
@@ -23,8 +24,8 @@ class BookingController
         }
     }
 
-    // Step 1: checks the seats, then parks the choice in the session and sends the user on to review it.
-    // $seats is the list of ticked checkbox values, e.g. ['B4', 'B5'].
+    // Step 1: check the seat choices, keep them temporarily, and open the review page.
+    // $seats contains the chosen seat labels, for example ['B4', 'B5'].
     public function book(int $showingId, ?int $userId, array $seats): void
     {
         if (($_SESSION['role'] ?? '') === 'admin') {
@@ -41,37 +42,36 @@ class BookingController
             return;
         }
 
-        // Run all the seat rules (see Booking::validateSeats). If one fails it throws an error
-        // with a readable reason; we catch it and redraw the seat map with that message.
+        // Check the seat rules. If a choice isn't allowed, show the reason on the seat map.
         try {
             Booking::validateSeats($showing, $seats);
         } catch (PDOException $e) {
-            // Database errors go to the log and the generic error page, not onto this page.
+            // Let the site's general error handler record the details and show a generic error page.
             throw $e;
         } catch (RuntimeException $e) {
             $this->renderSeatPicker($showing, $e->getMessage(), $seats);
             return;
         }
 
-        // Remember the choice for the next step. array_unique() removes duplicates.
+        // Keep the seat choices for the review page and remove any repeated labels.
         $_SESSION['checkout'] = ['showing_id' => (int) $showing['id'], 'seats' => array_values(array_unique($seats))];
 
         header('Location: /checkout');
         exit;
     }
 
-    // Step 2: the review page. Nothing is saved yet; the seats only exist in the session.
+    // Step 2: show the order for review. The booking is not saved yet; the choices are kept temporarily.
     public function checkout(?int $userId): void
     {
         $checkout = $_SESSION['checkout'] ?? null;
 
-        // Nothing in progress (e.g. the address was typed by hand): nothing to review.
+        // If no booking is in progress, return to the movie list.
         if (!$checkout) {
             header('Location: /movies');
             exit;
         }
 
-        // Re-check the showing every step: it could have started while the user was reading.
+        // Check again in case the showing started while the customer was reviewing the order.
         $showing = $this->bookableShowing($checkout['showing_id'], $userId);
 
         if (!$showing) {
@@ -79,13 +79,13 @@ class BookingController
         }
 
         $seats = $checkout['seats'];
-        // (float) = a number that can have decimals. count() = how many items in the list.
+        // Multiply the price of one seat by the number of seats to get the total.
         $total = (float) $showing['ticket_price'] * count($seats);
 
         require __DIR__ . '/../templates/checkout.php';
     }
 
-    // Step 3: sends the user to Stripe's payment page.
+    // Step 3: send the customer to Stripe to pay.
     public function confirm(?int $userId): void
     {
         $checkout = $_SESSION['checkout'] ?? null;
@@ -103,7 +103,7 @@ class BookingController
 
         $payment = new StripePayment();
 
-        // Already paid on an earlier attempt but never came back from Stripe: finish that payment instead of charging again.
+        // If Stripe already took payment but the customer did not return, finish the booking without charging again.
         if (!empty($checkout['stripe_session_id'])) {
             $earlierPayment = $payment->paidIntent($checkout['stripe_session_id']);
 
@@ -112,9 +112,8 @@ class BookingController
             }
         }
 
-        // Ask Stripe to prepare a payment page for "this many seats at this price". Stripe
-        // answers with an id for the payment and the address of its hosted page. The last two
-        // arguments are where Stripe should send the user back to after paying / cancelling.
+        // Create a Stripe checkout for these tickets. Stripe returns a payment reference and the page address.
+        // The last two paths are where Stripe sends the customer after paying or cancelling.
         $session = $payment->createCheckout(
             $showing['movie_title'] . ' - ' . implode(', ', $checkout['seats']),
             (float) $showing['ticket_price'],
@@ -123,16 +122,15 @@ class BookingController
             '/checkout'
         );
 
-        // Remembered server-side so the return page can ask Stripe about this exact payment, not one named in the URL.
+        // Keep Stripe's payment reference here so the return page checks this payment, not one named in the address.
         $_SESSION['checkout']['stripe_session_id'] = $session['id'];
 
-        // Send the browser off to Stripe's payment page (the card form is entirely Stripe's;
-        // card numbers never touch this site).
+        // Send the customer to Stripe to enter card details; their card number is never sent to this site.
         header('Location: ' . $session['url']);
         exit;
     }
 
-    // Step 4: back from Stripe. Asks Stripe whether the payment went through before anything is saved.
+    // Step 4: when the customer returns from Stripe, check that payment succeeded before saving the booking.
     public function complete(?int $userId): void
     {
         $checkout = $_SESSION['checkout'] ?? null;
@@ -148,9 +146,7 @@ class BookingController
             return;
         }
 
-        // Reaching this URL proves nothing on its own; only Stripe's answer does.
-        // (Anyone could type /checkout/success into the address bar. paidIntent() asks Stripe's
-        // servers directly and gives null unless that payment is really marked as paid.)
+        // A visit to this page does not prove payment. Ask Stripe directly whether it succeeded.
         $paymentIntent = (new StripePayment())->paidIntent($checkout['stripe_session_id']);
 
         if ($paymentIntent === null) {
@@ -161,33 +157,32 @@ class BookingController
         $this->finishBooking($userId, $showing, $checkout['seats'], $paymentIntent);
     }
 
-    // Creates the booking from the session, emails the invoice, and ends on the success page.
-    // $paymentIntent is Stripe's id for money already taken; it is refunded if the booking can't be saved.
+    // Save the booking, email its invoice, and send the customer to the success page.
+    // If payment was taken, this reference lets us refund it if the booking cannot be saved.
     private function finishBooking(int $userId, array $showing, array $seats, ?string $paymentIntent = null): void
     {
-        // Clear the in-progress booking first, so a page refresh can't create it twice.
+        // Clear the temporary booking details first so a page refresh cannot create the booking twice.
         unset($_SESSION['checkout']);
 
-        // Booking::create() re-checks every seat rule and saves. It throws if a seat was taken
-        // in the meantime (someone else was faster, maybe while this user was on Stripe's page).
+        // Check the seat rules again while saving; someone else may have taken a seat during payment.
         try {
             $bookingId = Booking::create($userId, $showing, $seats);
         } catch (RuntimeException $e) {
             $reason = $e->getMessage();
 
-            // A database error is logged; the customer gets a plain sentence, not the raw error text.
+            // Record database details privately and show the customer a simple message.
             if ($e instanceof PDOException) {
                 error_log($e);
                 $reason = 'Your booking could not be saved.';
             }
 
-            // Money was taken but no booking could be made: give it back automatically.
+            // If payment was taken but the booking failed, refund it automatically.
             if ($paymentIntent !== null) {
                 (new StripePayment())->refund($paymentIntent);
                 $reason .= ' Your payment has been refunded.';
             }
 
-            // A seat was taken while paying: back to the picker with the reason, seats still ticked.
+            // Return to the seat map with the reason and keep the customer's chosen seats selected.
             $this->renderSeatPicker($showing, $reason, $seats);
             exit;
         }
@@ -198,9 +193,8 @@ class BookingController
         exit;
     }
 
-    // Only the customer who made the booking can see its success page; anyone else gets a 404.
-    // (Without the user_id check, anyone could read other people's bookings by changing the
-    // number in /booking/success?booking=12 — this is the "broken access control" risk.)
+    // Only the customer who made the booking can see this page; everyone else sees "not found."
+    // This stops someone changing the booking number in the address to see another customer's details.
     public function success(int $bookingId, ?int $userId): void
     {
         $booking = Booking::find($bookingId);
@@ -218,8 +212,8 @@ class BookingController
         require __DIR__ . '/../templates/booking-success.php';
     }
 
-    // The booking is already saved, so a failed email is ignored rather than shown as a booking error.
-    // The email is the "invoice": templates/emails/booking-invoice.php filled with the booking's details.
+    // The booking is already saved, so an email problem does not undo it or show a booking error.
+    // The invoice email is filled in with the booking's details.
     private function sendConfirmation(int $bookingId): void
     {
         $booking = Booking::find($bookingId);
@@ -228,8 +222,7 @@ class BookingController
         Mailer::send($booking['customer_email'], "Your booking at Untitled Cinema (#$bookingId)", $html, null, true);
     }
 
-    // Sends logged-out visitors to /login and returns null (after a 404) when the showing is missing or already started.
-    // "private" = a helper only this controller uses; it is not a page of its own.
+    // Before booking, send signed-out customers to login and reject showings that are missing or have started.
     private function bookableShowing(int $showingId, ?int $userId): ?array
     {
         if ($userId === null) {
@@ -250,8 +243,7 @@ class BookingController
         return $showing;
     }
 
-    // Draws the seat map. $error is a message to show (or null), $selectedSeats are pre-ticked.
-    // The view also needs $takenSeats (already booked by others) to grey those out.
+    // Show the seat map, any error message, the customer's chosen seats, and seats already taken by others.
     private function renderSeatPicker(array $showing, ?string $error, array $selectedSeats): void
     {
         $takenSeats = Booking::takenSeats($showing['id']);

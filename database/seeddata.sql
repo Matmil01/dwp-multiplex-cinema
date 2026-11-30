@@ -1,3 +1,4 @@
+-- Adds example screens, company details, a movie, showings, and a news article.
 INSERT INTO screens (type, seat_rows, seats_per_row, aisle_after, ticket_price) VALUES
     ('16mm', 5, 8, 4, 75.00),
     ('35mm', 8, 12, 6, 95.00),
@@ -11,10 +12,10 @@ INSERT INTO company_info (id, tagline, description, opening_time, closing_time, 
     'Spangsbjerg Kirkevej', '103', '6700', 'Esbjerg', 'Danmark',
     '(505) 503-4455');
 
--- No users are seeded, so no password hash lives in the repo. To make the first admin, register on the
--- site, then run: UPDATE users SET role = 'admin' WHERE email = 'the-email-you-registered';
+-- No demo accounts or password data are included. To create the first admin, register on the site,
+-- then run: UPDATE users SET role = 'admin' WHERE email = 'the-email-you-registered';
 
--- Single demo film. The poster is a TMDB URL, same as films added through the admin.
+-- Add one example movie. Its poster comes from TMDB, like posters for movies added by an admin.
 INSERT INTO genres (name) VALUES
     ('Action'),
     ('Sci-Fi');
@@ -22,8 +23,7 @@ INSERT INTO genres (name) VALUES
 INSERT INTO movies (title, release_year, description, duration_minutes, poster_url) VALUES
     ('The Matrix', 1999, 'A computer programmer learns that his world is a simulation and joins a rebellion against the machines that run it.', 136, 'https://image.tmdb.org/t/p/w200/dXNAPwY7VrqMAo51EKhhCJfaGb5.jpg');
 
--- The ids used below (movie 1, genres 1-2, people 1-4) are the AUTO_INCREMENT numbers these
--- inserts get on an empty database, which is why this file must run on a fresh install only.
+-- These rows assume a fresh database where generated numbers start at 1. Run this file only on a fresh install.
 INSERT INTO movie_genres (movie_id, genre_id) VALUES
     (1, 1), (1, 2);
 
@@ -39,10 +39,9 @@ INSERT INTO movie_credits (movie_id, person_id, role, billing_order) VALUES
     (1, 3, 'cast', 1),
     (1, 4, 'cast', 2);
 
--- Times are relative to the build date: every screen shows the movie at 19:30 on each of the next
--- 7 days (today + 0..6). AutoSchedule repeats the latest week, so a full week here means every
--- day keeps a screening. TIMESTAMP(date, time) glues a date and a time together; CURDATE() is today.
--- These inserts go through the overlap trigger too — one showing per screen per day, so none collide.
+-- Add one showing per screen at 19:30 on each of the next seven days, starting today.
+-- AutoSchedule repeats the latest week to keep future showings available. TIMESTAMP combines a date and time;
+-- CURDATE() means today's date. The database also checks that these showings don't overlap.
 INSERT INTO showings (movie_id, screen_id, show_datetime)
 SELECT 1, s.id, TIMESTAMP(CURDATE() + INTERVAL d.n DAY, '19:30:00')
 FROM screens s

@@ -1,5 +1,6 @@
 <?php
 
+// Connects the booking system to Stripe for ticket payments and refunds.
 class StripePayment
 {
     private \Stripe\StripeClient $client;
@@ -24,7 +25,7 @@ class StripePayment
             'line_items' => [[
                 'price_data' => [
                     'currency' => 'dkk',
-                    // Stripe counts in the smallest unit, so 95.00 kr. is sent as 9500 øre.
+                    // Stripe expects prices in øre, so 95 kr must be sent as 9500 øre.
                     'unit_amount' => (int) round($ticketPrice * 100),
                     'product_data' => ['name' => $productName],
                 ],
@@ -37,8 +38,8 @@ class StripePayment
         return ['id' => $session->id, 'url' => $session->url];
     }
 
-    // Asks Stripe about a payment page: returns the payment id if it was paid, or null if not.
-    // The "payment intent" is Stripe's id for the actual money movement; it is what a refund needs.
+    // Checks whether the customer paid for this checkout. Returns Stripe's payment reference
+    // if they did; otherwise returns null. The reference is needed to refund the payment.
     public function paidIntent(string $sessionId): ?string
     {
         $session = $this->client->checkout->sessions->retrieve($sessionId);
@@ -46,7 +47,7 @@ class StripePayment
         return $session->payment_status === 'paid' ? (string) $session->payment_intent : null;
     }
 
-    // Returns the full amount for a payment. Called only when a booking fails after payment.
+    // Refunds the full payment if the booking could not be completed after the customer paid.
     public function refund(string $paymentIntent): void
     {
         $this->client->refunds->create(['payment_intent' => $paymentIntent]);

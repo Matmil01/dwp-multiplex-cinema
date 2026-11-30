@@ -1,10 +1,11 @@
 <?php
 
-// Counts recent attempts per visitor IP in the rate_limits table, for forms that can be spammed or guessed.
+// Tracks recent sign-up, login, and contact form attempts from each IP.
 class RateLimit
 {
-    // Refuses once this IP has made $max attempts at $action within the window; otherwise records this attempt.
-    // Refused attempts are not recorded, so the table stays small and the block ends when old attempts age out.
+    // Checks whether this address has tried this task too many times recently.
+    // If so, returns false. Otherwise, saves this attempt and returns true.
+
     public static function allows(string $action, int $max, int $windowSeconds): bool
     {
         $db = Db::connection();
@@ -19,7 +20,7 @@ class RateLimit
         }
 
         $db->prepare('INSERT INTO rate_limits (ip, action) VALUES (?, ?)')->execute([$ip, $action]);
-        // Housekeeping: nothing older than a day is ever needed.
+        // Delete attempts from more than a day ago; they are no longer needed.
         $db->prepare('DELETE FROM rate_limits WHERE attempted_at < ?')->execute([date('Y-m-d H:i:s', time() - 86400)]);
 
         return true;

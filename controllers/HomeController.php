@@ -1,10 +1,11 @@
 <?php
 
+// Prepares the front page with company details, today's showings, upcoming showings, and recent news.
 class HomeController
 {
     public function index(): void
     {
-        // Demo helper
+        // Make sure there are enough future showings before displaying the page.
         AutoSchedule::ensureBuffer();
 
         $company = CompanyInfo::find();

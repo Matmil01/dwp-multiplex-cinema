@@ -1,14 +1,13 @@
 <?php
 
-// Ticket prices per screen; each screen has one price that every showing on it uses.
+// A model reads and saves one kind of site information. Screen handles ticket prices for each screen.
 class Screen
 {
-    // Prices are whole kroner. Stripe's minimum charge is 2.50 kr., so 3 is the lowest whole price; the column holds at most 9999.99.
+    // Prices are whole kroner. Stripe requires at least 2.50 kr, so the minimum is 3 kr; the maximum is 9,999 kr.
     public const MIN_PRICE = 3;
     public const MAX_PRICE = 9999;
 
-    // For the Settings form. CAST(... AS UNSIGNED) turns the stored 90.00 into 90, so the form
-    // field shows a clean whole number.
+    // Get each screen's price as a whole number for the Settings form.
     public static function prices(): array
     {
         return Db::connection()->query(
@@ -16,12 +15,10 @@ class Screen
         )->fetchAll();
     }
 
-    // $prices maps screen id => price as typed. Checks every price first, so one bad value saves nothing.
+    // $prices pairs each screen with the price entered in Settings. Check every price before saving any of them.
     public static function savePrices(array $prices): void
     {
-        // First loop: validate only. ctype_digit() = "is this text made of digits only?", which
-        // rejects "90.50", "-5", "abc" and "". The text must be checked BEFORE converting with
-        // (int), because (int) "abc" would quietly become 0.
+        // First check every entry. Prices must contain digits only, so reject decimals, negatives, letters, and blanks.
         foreach ($prices as $price) {
             if (!is_string($price) || !ctype_digit($price)) {
                 throw new RuntimeException('Every price must be a whole number of kroner.');
@@ -31,7 +28,7 @@ class Screen
             }
         }
 
-        // Second loop: all values passed, so now actually save them.
+        // All prices passed the checks, so save them now.
         $update = Db::connection()->prepare('UPDATE screens SET ticket_price = ? WHERE id = ?');
 
         foreach ($prices as $screenId => $price) {

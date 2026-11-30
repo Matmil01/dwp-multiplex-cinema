@@ -1,5 +1,6 @@
 <?php
 
+// Shows the contact form and sends visitors' messages to the cinema owner.
 class ContactController
 {
     public function showForm(): void
@@ -15,16 +16,16 @@ class ContactController
         require __DIR__ . '/../templates/contact.php';
     }
 
-    // The four values were trimmed and forced to text by public/index.php.
+    // These values arrive as text with extra spaces removed by public/index.php.
     public function send(string $name, string $email, string $subject, string $message): void
     {
         $error = null;
         $snackbarType = null;
         $snackbarMessage = null;
 
-        // Checked first, so every attempt counts: 5 per hour per visitor (see classes/RateLimit.php).
+        // Limit each IP address to five contact-message attempts per hour, including messages that fail the checks below.
         if (!RateLimit::allows('contact', 5, 3600)) {
-            // 429 = "too many requests". The form is still shown, with what was typed.
+            // Tell the browser the limit was reached, then show the form with what was typed.
             http_response_code(429);
             $error = 'You have sent several messages in a short time. Please wait up to an hour before sending another.';
         } elseif ($name === '' || strlen($name) > 100) {

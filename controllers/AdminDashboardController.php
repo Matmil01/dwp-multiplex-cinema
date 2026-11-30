@@ -1,5 +1,6 @@
 <?php
 
+// Prepares the admin dashboard with today's showings, today's bookings, and the total number of users.
 class AdminDashboardController
 {
     public function index(): void

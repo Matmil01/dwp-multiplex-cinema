@@ -1,12 +1,13 @@
 <?php
 
+// Handles the admin news page: listing, adding, editing, and deleting articles and their images.
 class AdminNewsController
 {
-    // Where files go on disk, and the matching path prefix stored in the database / used in <img src>.
+    // Folder for uploaded images, and the path saved with each article so the website can display them.
     private const UPLOAD_DIR = __DIR__ . '/../public/assets/uploads/news';
     private const UPLOAD_URL_PREFIX = 'assets/uploads/news';
-    private const IMAGE_MAX_BYTES = 2 * 1024 * 1024; // matches PHP's default upload_max_filesize (2M)
-    // Detected content type => extension WE assign. Anything not in this list is refused.
+    private const IMAGE_MAX_BYTES = 2 * 1024 * 1024; // Maximum allowed image size: 2 MB.
+    // Allowed image formats and the file endings used when saving them.
     private const IMAGE_ALLOWED_TYPES = [
         'image/jpeg' => 'jpg',
         'image/png' => 'png',
@@ -18,8 +19,7 @@ class AdminNewsController
         $this->showPage($query, null, null);
     }
 
-    // $files is $_FILES: PHP's list of uploaded files. Only present because the form has
-    // enctype="multipart/form-data", which is what lets a form carry a file.
+    // $files contains information about files sent with the form. It is filled when the form allows uploads.
     public function handlePost(array $post, array $files, array $query): void
     {
         $action = $post['action'] ?? '';
@@ -33,7 +33,7 @@ class AdminNewsController
         }
     }
 
-    // Throws a RuntimeException with a readable reason for the first rule the input breaks.
+    // Check the submitted news details and stop at the first problem.
     private function validate(array $input): void
     {
         $title = trim($input['title'] ?? '');
@@ -46,7 +46,7 @@ class AdminNewsController
             throw new RuntimeException('Text is required (max 20000 characters).');
         }
 
-        // createFromFormat accepts 2026-02-31 and rolls it over, so compare the formatted result back.
+        // Reject impossible dates like February 31, which PHP would otherwise roll into March.
         $date = DateTime::createFromFormat('Y-m-d', $input['published_at'] ?? '');
         if (!$date || $date->format('Y-m-d') !== $input['published_at']) {
             throw new RuntimeException('Publish date must be a valid date.');
@@ -65,18 +65,17 @@ class AdminNewsController
         try {
             $this->validate($input);
 
-            // Read the old image path from the saved article, not from a form field that can be changed.
+            // Get the current image path from the saved article, not from a form value that could be changed.
             $postId = ($input['id'] ?? '') !== '' ? (int) $input['id'] : null;
             $existing = $postId !== null ? News::findForAdmin($postId) : null;
             if ($postId !== null && !$existing) {
                 throw new RuntimeException('News post not found.');
             }
             $currentImagePath = $existing['image_path'] ?? '';
-            // $files['image'] is the uploaded file's info (name, size, tmp_name, error...). If no
-            // file was chosen, pass a stand-in that says so, and the old image path is kept.
+            // If no image was selected, keep the image already saved with the article.
             $imagePath = $this->handleImageUpload($files['image'] ?? ['error' => UPLOAD_ERR_NO_FILE], $currentImagePath);
 
-            // Keep the old image on disk while saving. If this fails, the article still has its image.
+            // Keep the old image until the article is saved successfully, in case saving fails.
             News::save([
                 'id' => $postId,
                 'title' => trim($input['title'] ?? ''),
@@ -85,25 +84,25 @@ class AdminNewsController
                 'published_at' => $input['published_at'] ?? '',
             ]);
 
-            // The article now points to the new image, so the old one can be removed safely.
+            // The article now uses the new image, so remove the old one.
             if ($imagePath !== $currentImagePath) {
                 $this->deleteImageIfManaged($currentImagePath);
             }
             header('Location: /admin/news?saved=' . urlencode(trim($input['title'] ?? '')));
             exit;
         } catch (PDOException $e) {
-            // Database errors go to the log and the generic error page, not onto this page.
+            // Let the site's general error handler record the details and show a generic error page.
             throw $e;
         } catch (RuntimeException $e) {
             $saveError = $e->getMessage();
         }
 
-        // Saving failed: keep the submitted text and date so you can correct the problem and retry.
+        // If saving failed, put the submitted text and date back in the form so they can be corrected.
         $editor = [
             'id' => $postId,
             'title' => $input['title'] ?? '',
             'body' => $input['body'] ?? '',
-            // Show the existing saved image. Browsers do not let us refill the file picker.
+            // The form can't restore a selected file, so keep showing the image already saved.
             'image_path' => $currentImagePath,
             'published_at' => $input['published_at'] ?? '',
         ];
@@ -113,7 +112,7 @@ class AdminNewsController
 
     public function delete(int $id): void
     {
-        // Look the article up first so we still know its image path after the row is gone.
+        // Get the article's image path before deleting it so the image can be removed afterward.
         $existing = News::findForAdmin($id);
         News::delete($id);
         if ($existing) {
@@ -123,6 +122,7 @@ class AdminNewsController
         exit;
     }
 
+    // Fill the editor, load the article list, and prepare any message for the admin page.
     private function showPage(array $query, ?string $saveError, ?array $editor): void
     {
         if ($editor === null && isset($query['edit_id'])) {
@@ -144,7 +144,7 @@ class AdminNewsController
                 'title' => '',
                 'body' => '',
                 'image_path' => '',
-                // Defaults to today, so leaving it untouched publishes immediately; only needs changing to schedule for later.
+                // Start with today's date so the article is published today unless a later date is chosen.
                 'published_at' => date('Y-m-d'),
             ];
         }
@@ -165,13 +165,10 @@ class AdminNewsController
         require __DIR__ . '/../templates/admin/news.php';
     }
 
-    // Ignores a missing file (keeps $currentPath), rejects anything that isn't actually an image
-    // (checked by content, not by the client-supplied name/type), and never trusts the original filename.
-    // Returns the path text to store in the database.
+    // Keep the current image if none was chosen. Check the file itself, give it a new name, and return its saved path.
     private function handleImageUpload(array $file, string $currentPath): string
     {
-        // PHP reports what happened with the upload in $file['error']. UPLOAD_ERR_OK = fine,
-        // UPLOAD_ERR_NO_FILE = the picker was left empty, the *_SIZE ones = too big.
+        // PHP reports whether no file was chosen, the file was too large, or another upload problem occurred.
         if ($file['error'] === UPLOAD_ERR_NO_FILE) {
             return $currentPath;
         }
@@ -188,9 +185,7 @@ class AdminNewsController
             throw new RuntimeException('Image is too large (max 2MB).');
         }
 
-        // finfo reads the first bytes of the file itself to work out what it really is
-        // ("image/jpeg" etc.). The browser also sends a type in $file['type'], but that is
-        // just a claim the uploader controls, so it is ignored here.
+        // Check the file's contents to confirm its type. Don't trust the name or type provided by the browser.
         $finfo = finfo_open(FILEINFO_MIME_TYPE);
         $mime = finfo_file($finfo, $file['tmp_name']);
 
@@ -198,14 +193,13 @@ class AdminNewsController
             throw new RuntimeException('Image must be a JPEG, PNG, or WEBP.');
         }
 
-        // Create the upload folder if it doesn't exist yet (true = create parent folders too).
+        // Create the folders needed for saved images if they don't already exist.
         if (!is_dir(self::UPLOAD_DIR)) {
             mkdir(self::UPLOAD_DIR, 0755, true);
         }
 
-        // random_bytes(16) -> 16 random bytes; bin2hex -> 32 random hex characters. The
-        // extension comes from the detected type, so "evil.php" can only ever be saved as
-        // "<random>.jpg". move_uploaded_file() moves it from PHP's temp folder into ours.
+        // Give the image a random name instead of trusting the uploader's filename. Use the ending that
+        // matches its actual type, then move it into our upload folder.
         $filename = bin2hex(random_bytes(16)) . '.' . self::IMAGE_ALLOWED_TYPES[$mime];
         if (!move_uploaded_file($file['tmp_name'], self::UPLOAD_DIR . '/' . $filename)) {
             throw new RuntimeException('Could not save the uploaded image.');
@@ -214,9 +208,7 @@ class AdminNewsController
         return self::UPLOAD_URL_PREFIX . '/' . $filename;
     }
 
-    // Only deletes files inside our own managed upload folder, never an arbitrary path.
-    // (Without the str_starts_with check, a tampered path like "../../config/config.php"
-    // could make this delete something important.) unlink() = delete a file.
+    // Delete an image only if its path points inside this site's news-image folder.
     private function deleteImageIfManaged(?string $imagePath): void
     {
         if ($imagePath && str_starts_with($imagePath, self::UPLOAD_URL_PREFIX . '/')) {

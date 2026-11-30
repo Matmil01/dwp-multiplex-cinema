@@ -1,6 +1,9 @@
+-- A view is a saved query that can be read like a table; it doesn't store a separate copy of the results.
+-- Public news articles that are ready to appear on the site; future-dated articles stay hidden.
 CREATE VIEW visible_news AS
 SELECT * FROM news WHERE published_at <= CURDATE() ORDER BY published_at DESC;
 
+-- Today's showings with movie, screen, and genre details, with one result per showing.
 CREATE VIEW today_showings AS
 SELECT s.id, s.show_datetime, m.id AS movie_id, m.title, m.release_year, m.duration_minutes, m.poster_url,
 	   sc.type AS screen_type,

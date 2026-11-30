@@ -1,29 +1,26 @@
 <?php
 
+// Prepares the public screen page with the upcoming schedule for each screen.
 class ScreenController
 {
     public function index(): void
     {
-        // Group the flat screen/showing rows into one entry per screen, dropping the placeholder
-        // showing row a LEFT JOIN produces when a screen has nothing scheduled. Only the earliest
-        // upcoming showing per movie is kept (rows arrive ordered by show_datetime) — the full list of
-        // dates/times for a movie already lives on its movie-details.php page, so this page just says
-        // what's playing in each screen/format and links out for the full timetable.
+        // Group upcoming showings by screen. List each movie once, with its next showtime;
+        // the movie's page lists all of its showtimes.
         $screensSchedule = [];
         foreach (Showing::upcomingByScreen() as $row) {
-            // First row for this screen: create its entry (using the screen id as the key).
+            // Create a screen entry the first time we encounter it.
             if (!isset($screensSchedule[$row['screen_id']])) {
                 $screensSchedule[$row['screen_id']] = [
                     'type' => $row['screen_type'],
                     'movies' => [],
                 ];
             }
-            // Skip when: there is no showing (the empty-screen placeholder row), or this movie is
-            // already listed for this screen (we only want its first/earliest showing).
+            // Ignore the blank row for a screen with no showings, and later showings for a movie already listed.
             if ($row['showing_id'] === null || isset($screensSchedule[$row['screen_id']]['movies'][$row['movie_id']])) {
                 continue;
             }
-            // Keyed by movie id so the isset() check above can spot repeats cheaply.
+            // Store each movie by its id so we can tell if it has already been added.
             $screensSchedule[$row['screen_id']]['movies'][$row['movie_id']] = [
                 'movie_id' => $row['movie_id'],
                 'movie_title' => $row['movie_title'],

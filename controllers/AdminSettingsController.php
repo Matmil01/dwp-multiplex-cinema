@@ -1,5 +1,6 @@
 <?php
 
+// Handles the admin settings page for company details, opening hours, contact information, and ticket prices.
 class AdminSettingsController
 {
     public function showForm(): void
@@ -12,8 +13,8 @@ class AdminSettingsController
         require __DIR__ . '/../templates/admin/settings.php';
     }
 
-    // Throws a RuntimeException with a readable reason for the first rule the input breaks.
-    // Limits follow the column sizes in schema.sql.
+    // Check the submitted details and report the first problem that needs fixing.
+    // Keep each value within the length the database allows.
     private function validate(array $input): void
     {
         $tagline = trim($input['tagline'] ?? '');
@@ -31,12 +32,12 @@ class AdminSettingsController
         if (!preg_match($timePattern, $opening) || !preg_match($timePattern, $closing)) {
             throw new RuntimeException('Opening and closing time must be valid times (HH:MM).');
         }
-        // Same-length HH:MM strings compare correctly as text.
+        // Times written as HH:MM compare in the same order as they do on a clock.
         if ($opening >= $closing) {
             throw new RuntimeException('Closing time must be after opening time.');
         }
 
-        // Each entry: form field, its name in the error message, max length.
+        // For each address field, list its form name, the label used in an error, and its character limit.
         $addressFields = [
             ['street', 'Street', 30],
             ['house_number', 'House number', 10],
@@ -61,7 +62,7 @@ class AdminSettingsController
         $saveError = null;
         $saved = false;
 
-        // CompanyInfo::save() throws if the new hours would cut off existing showings.
+        // Refuse new opening hours if they would put an existing showing outside those hours.
         try {
             $this->validate($input);
             CompanyInfo::save([
@@ -78,7 +79,7 @@ class AdminSettingsController
             ]);
             $saved = true;
         } catch (PDOException $e) {
-            // Database errors go to the log and the generic error page, not onto this page.
+            // Let the site's general error handler record the details and show a generic error page.
             throw $e;
         } catch (RuntimeException $e) {
             $saveError = $e->getMessage();
@@ -116,7 +117,7 @@ class AdminSettingsController
             Screen::savePrices($prices);
             $saved = true;
         } catch (PDOException $e) {
-            // Database errors go to the log and the generic error page, not onto this page.
+            // Let the site's general error handler record the details and show a generic error page.
             throw $e;
         } catch (RuntimeException $e) {
             $saveError = $e->getMessage();
@@ -126,9 +127,8 @@ class AdminSettingsController
         $screens = Screen::prices();
 
         if ($saveError !== null) {
-            // Saving failed: keep the typed prices in the form so you can correct them and retry.
-            // &$screen edits the real rows; unset($screen) afterwards breaks that link so the
-            // variable can't accidentally overwrite the last row later.
+            // If saving failed, put the entered prices back in the form so they can be corrected.
+            // The & lets this loop change each screen entry. Clear it afterward so $screen is no longer tied to the last one.
             foreach ($screens as &$screen) {
                 if (isset($prices[$screen['id']]) && is_string($prices[$screen['id']])) {
                     $screen['ticket_price'] = $prices[$screen['id']];

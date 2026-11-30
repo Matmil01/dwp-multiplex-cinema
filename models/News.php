@@ -1,6 +1,6 @@
 <?php
 
-// Public reads go through the visible_news view, so posts scheduled for the future stay hidden.
+// A model reads and saves one kind of site information. News handles article text, image paths, and publish dates.
 class News
 {
     public $id;
@@ -18,13 +18,13 @@ class News
         $this->published_at = $row['published_at'];
     }
 
-    // "2026-10-31" -> "October 31, 2026" for display.
+    // Show the publish date in a reader-friendly format, such as October 31, 2026.
     public function publishedLabel(): string
     {
         return date('F j, Y', strtotime($this->published_at));
     }
 
-    // Public list page. DESC = newest first.
+    // Get public articles, newest first.
     public static function all(): array
     {
         return Db::connection()->query(
@@ -32,8 +32,7 @@ class News
         )->fetchAll();
     }
 
-    // Public article page. Because this reads the view, a future article gives null (-> 404)
-    // even though its row exists in the news table.
+    // Find a published article for the public page. Future-dated or missing articles aren't returned.
     public static function find(int $id): ?News
     {
         $stmt = Db::connection()->prepare('SELECT * FROM visible_news WHERE id = ?');
@@ -43,7 +42,7 @@ class News
         return $row ? new self($row) : null;
     }
 
-    // Admin reads the raw table (not the view), so drafts/future posts are visible for editing.
+    // Get all articles for the admin, including drafts and articles scheduled for later.
     public static function allForAdmin(): array
     {
         return Db::connection()->query(
@@ -59,18 +58,17 @@ class News
         return $stmt->fetch() ?: null;
     }
 
-    // Short teaser derived from the body, cut at a word boundary instead of mid-word.
-    // `int $length = 150` = $length is optional and is 150 unless the caller says otherwise.
+    // Make a short preview from the article text without cutting a word in half.
+    // The preview is 150 characters unless another length is requested.
     public static function excerpt(string $body, int $length = 150): string
     {
         $body = trim($body);
-        // Short enough already: use it as is.
+        // If the text already fits, return it unchanged.
         if (strlen($body) <= $length) {
             return $body;
         }
 
-        // Cut at 150 characters, then back up to the last space so a word isn't chopped in half.
-        // substr(text, start, length) takes a slice; strrpos() finds the LAST space in it.
+        // Cut at the length limit, then remove the unfinished word at the end if there is a space.
         $truncated = substr($body, 0, $length);
         $lastSpace = strrpos($truncated, ' ');
         if ($lastSpace !== false) {
@@ -80,13 +78,12 @@ class News
         return $truncated . '…';
     }
 
-    // Called by the admin news editor. image_path has already been handled by the controller
-    // (file saved to disk, or kept/removed); this just stores the path text.
+    // Save article details and the image path selected by the admin page.
     public static function save(array $input): int
     {
         $db = Db::connection();
 
-        // No id in the form = new article: INSERT. Otherwise UPDATE the existing row.
+        // If there is no article number, add a new article; otherwise update the existing one.
         if (empty($input['id'])) {
             $stmt = $db->prepare(
                 'INSERT INTO news (title, body, image_path, published_at) VALUES (?, ?, ?, ?)'
@@ -114,7 +111,7 @@ class News
         return (int) $input['id'];
     }
 
-    // Only the row is deleted here; the controller removes the image file from disk itself.
+    // Remove the article from saved news. The controller removes its image file separately.
     public static function delete(int $id): void
     {
         Db::connection()->prepare('DELETE FROM news WHERE id = ?')->execute([$id]);

@@ -1,5 +1,6 @@
 <?php
 
+// Gets all user accounts and displays them on the admin users page.
 class AdminUserController
 {
     public function index(): void

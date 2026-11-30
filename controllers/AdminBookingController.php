@@ -1,5 +1,6 @@
 <?php
 
+// Handles the admin booking pages: listing bookings, viewing seats, and cancelling bookings.
 class AdminBookingController
 {
     public function index(array $query): void
@@ -52,7 +53,7 @@ class AdminBookingController
         require __DIR__ . '/../templates/admin/showing-seats.php';
     }
 
-    // cancel() redirects back with a flag in the address; this turns it into the snackbar's [type, message].
+    // After a cancellation, choose the success or error message to show on the page.
     private function cancelSnackbar(array $query): array
     {
         if (isset($query['cancelled'])) {
@@ -62,7 +63,7 @@ class AdminBookingController
             return ['error', 'That booking could not be cancelled. It may have already started.'];
         }
 
-        // No flag: no snackbar.
+        // If there is no cancellation result, show no message.
         return [null, null];
     }
 }

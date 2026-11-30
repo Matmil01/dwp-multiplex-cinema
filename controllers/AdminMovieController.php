@@ -1,8 +1,9 @@
 <?php
 
+// Handles the admin movie page: finding movie details on TMDB, adding or editing movies, and deleting them.
 class AdminMovieController
 {
-    // Every field the editor form shows, with its blank value; other arrays are laid over this.
+    // Starting values for every field in the movie form. Movie details replace these blanks when available.
     private const EMPTY_EDITOR = [
         'id' => null,
         'tmdb_id' => null,
@@ -35,7 +36,7 @@ class AdminMovieController
         }
     }
 
-    // Throws a RuntimeException with a readable reason for the first rule the input breaks.
+    // Check the submitted movie details and stop at the first one that needs fixing.
     private function validate(array $input): void
     {
         $title = trim($input['title'] ?? '');
@@ -48,7 +49,7 @@ class AdminMovieController
             throw new RuntimeException('Release year must be between 1888 and 2100.');
         }
 
-        // Blank runtime is allowed; a movie without one just can't be scheduled yet.
+        // A movie can be saved without its length, but it can't be scheduled until one is added.
         $duration = trim($input['duration_minutes'] ?? '');
         if ($duration !== '' && (!ctype_digit($duration) || (int) $duration < 1 || (int) $duration > 1000)) {
             throw new RuntimeException('Runtime must be a whole number of minutes between 1 and 1000.');
@@ -71,7 +72,7 @@ class AdminMovieController
             throw new RuntimeException('Description is too long (max 5000 characters).');
         }
 
-        // Limits follow the column sizes in schema.sql (genres.name 20, people.name 100).
+        // Keep each name within the length the database allows.
         $lists = [
             ['Genre', $input['genres'] ?? '', 20],
             ['Director', $input['director'] ?? '', 100],
@@ -92,9 +93,8 @@ class AdminMovieController
         try {
             $this->validate($input);
 
-            // Clean each form field before handing it to the model. Pattern used on each line:
-            // `($input['x'] ?? '') !== '' ? (int) $input['x'] : null` = "if the field was filled
-            // in, make it a number; if left blank, store NULL". Blank text fields are trimmed.
+            // Convert filled-in number fields to numbers and leave blank ones empty.
+            // Remove extra spaces around the title, description, and poster address.
             Movie::save([
                 'id' => ($input['id'] ?? '') !== '' ? (int) $input['id'] : null,
                 'tmdb_id' => ($input['tmdb_id'] ?? '') !== '' ? (int) $input['tmdb_id'] : null,
@@ -108,20 +108,19 @@ class AdminMovieController
                 'writers' => $input['writers'] ?? '',
                 'cast' => $input['cast'] ?? '',
             ]);
-            // urlencode() makes the title safe to put in an address (spaces -> %20 etc.).
+            // Prepare the title for the web address, replacing spaces and other special characters.
             header('Location: /admin/movies?saved=' . urlencode(trim($input['title'] ?? '')));
             exit;
         } catch (PDOException $e) {
-            // Database errors go to the log and the generic error page, not onto this page.
+            // Let the site's general error handler record the details and show a generic error page.
             throw $e;
         } catch (RuntimeException $e) {
-            // Movie::save() threw (e.g. "runtime would make showings overlap"): keep its message.
+            // Keep the readable reason when a detail is invalid or the movie can't be saved.
             $saveError = $e->getMessage();
         }
 
-        // Saving failed: refill the editor with what you submitted, including any unsaved changes.
-        // array_intersect_key() keeps only the $input keys that exist in EMPTY_EDITOR, so stray
-        // form fields (like 'action') don't leak into the editor.
+        // If saving failed, put the submitted details back in the form so nothing typed is lost.
+        // Keep only movie fields; ignore other submitted values such as the button action.
         $editor = array_merge(self::EMPTY_EDITOR, array_intersect_key($input, self::EMPTY_EDITOR));
 
         $this->showPage($query, $saveError, $editor);
@@ -129,8 +128,7 @@ class AdminMovieController
 
     public function delete(int $id): void
     {
-        // Movie::delete() throws when bookings exist for the movie's showings; the redirect
-        // flag turns that into a red snackbar on the page.
+        // A movie with bookings can't be deleted; return to the page and show an error message.
         try {
             Movie::delete($id);
         } catch (RuntimeException $e) {
@@ -142,18 +140,17 @@ class AdminMovieController
         exit;
     }
 
-    // Gathers everything the view needs and loads it. $saveError and $editor are only set when
-    // coming from a failed save; otherwise the editor is filled from the address (?tmdb_id / ?edit_id).
+    // Prepare the movie list, form fields, search results, and messages for the admin page.
     private function showPage(array $query, ?string $saveError, ?array $editor): void
     {
         $searchQuery = trim($query['q'] ?? '');
         $searchResults = [];
         $searchError = null;
 
-        // Only load database or TMDB values when there are no failed-save edits to preserve.
+        // Don't replace what the admin typed after a failed save with details from another movie.
         if ($editor === null && isset($query['tmdb_id'])) {
-            // Import: ask TMDB for the movie's full details and reshape them into form fields.
-            // TMDB gives lists of people; implode()/array_column() flatten them into "Name, Name" text.
+            // Get the selected movie's details from TMDB and fill the form.
+            // Turn lists of genres and people into comma-separated text for the form.
             try {
                 $details = (new TmdbAdapter())->getMovieDetails((int) $query['tmdb_id']);
                 $editor = array_merge(self::EMPTY_EDITOR, array_intersect_key($details, self::EMPTY_EDITOR), [
@@ -166,8 +163,7 @@ class AdminMovieController
                 $searchError = $e->getMessage();
             }
         } elseif ($editor === null && isset($query['edit_id'])) {
-            // Edit: load one of our own movies. get_object_vars() turns the Movie object back
-            // into a plain list (property name => value) so it can be merged like the others.
+            // Load one of our saved movies and fill the form with its details.
             $movie = Movie::find((int) $query['edit_id']);
             if ($movie) {
                 $editor = array_merge(self::EMPTY_EDITOR, array_intersect_key(get_object_vars($movie), self::EMPTY_EDITOR), [
@@ -179,7 +175,7 @@ class AdminMovieController
             }
         }
 
-        // A search box submission (?q=...): ask TMDB. Network problems become a message, not a crash.
+        // Search TMDB when a search term was entered. If it fails, keep the error for the page to show.
         if ($searchQuery !== '') {
             try {
                 $searchResults = (new TmdbAdapter())->searchMovies($searchQuery);
@@ -194,7 +190,7 @@ class AdminMovieController
 
         $catalog = Movie::all();
 
-        // Pick the one snackbar message to show (see components/snackbar.php), if any.
+        // Choose the message to show after saving or deleting a movie, if there is one.
         if ($saveError) {
             $snackbarType = 'error';
             $snackbarMessage = 'Save failed: ' . $saveError;

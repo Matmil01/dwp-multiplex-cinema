@@ -1,10 +1,12 @@
 <?php
+// Handles emails sent by the website, such as welcome, booking, and contact messages.
 
 use PHPMailer\PHPMailer\Exception;
 use PHPMailer\PHPMailer\PHPMailer;
 
 class Mailer
 {
+    // Fills in an email layout with the supplied details and returns the finished message.
     public static function render(string $template, array $vars): string
     {
         extract($vars);
@@ -14,6 +16,7 @@ class Mailer
 
         return ob_get_clean();
     }
+    // Sends an email using the settings in config.php.
     public static function send(string $to, string $subject, string $body, ?string $replyTo = null, bool $html = false): bool
     {
         $mail = (require __DIR__ . '/../config/config.php')['mail'];
@@ -41,9 +44,8 @@ class Mailer
 
             if ($html) {
                 $phpMailer->isHTML(true);
-                // Shown by mail clients that don't render HTML.
-                // Made from the HTML: add a line break after each paragraph/row/heading close tag,
-                // then strip_tags() removes all HTML tags, leaving readable plain text.
+                // Some email apps can't display formatted messages, so make a plain-text copy.
+                // Add line breaks after paragraphs, table rows, and headings, then remove the formatting.
                 $phpMailer->AltBody = trim(strip_tags(preg_replace('/<\/(p|tr|h\d)>/i', "$0\n", $body)));
             }
 
@@ -51,7 +53,7 @@ class Mailer
 
             return true;
         } catch (Exception $e) {
-            // Written to the server log for debugging.
+            // If sending fails, record the error in the server log.
             error_log('Mailer: ' . $phpMailer->ErrorInfo);
 
             return false;

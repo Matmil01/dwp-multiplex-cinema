@@ -1,10 +1,10 @@
 <?php
 
-// Adapter: translates TMDB's API response shape into what the rest of the app expects.
+// Gets movie information from TMDB and converts it into the format this website uses.
 class TmdbAdapter
 {
     private const BASE_URL = 'https://api.themoviedb.org/3';
-    // w200 = 200 pixels wide; TMDB serves posters at several sizes by changing this part.
+    // "w200" asks TMDB for a poster image about 200 pixels wide.
     private const IMAGE_BASE_URL = 'https://image.tmdb.org/t/p/w200';
 
     private string $readToken;
@@ -15,14 +15,13 @@ class TmdbAdapter
         $this->readToken = $readToken ?? $config['tmdb']['read_token'];
     }
 
-    // Search results shown to the admin so they can pick the right match before importing it.
-    // array_map runs the small function on every result and collects the reshaped versions.
-    // `?? ''` guards against fields TMDB sometimes leaves out.
+    // Search TMDB and return possible matches for the admin to choose from.
     public function searchMovies(string $query): array
     {
         $data = $this->request('/search/movie', ['query' => $query, 'include_adult' => 'false']);
 
         return array_map(function (array $result): array {
+            // Keep the details the movie picker needs. Use empty text if TMDB leaves a field out.
             return [
                 'id' => $result['id'],
                 'title' => $result['title'] ?? '',
@@ -33,16 +32,15 @@ class TmdbAdapter
         }, $data['results'] ?? []);
     }
 
-    // Full movie info for one TMDB id, reshaped into the fields our own movies table expects.
+    // Get one movie's details and convert them to the fields this website saves.
     public function getMovieDetails(int $tmdbId): array
     {
-        // append_to_response=credits asks for the cast and crew in the same request.
+        // Ask TMDB to include the cast and crew with the movie details, in the same request.
         $data = $this->request("/movie/{$tmdbId}", ['append_to_response' => 'credits']);
 
         $crew = $data['credits']['crew'] ?? [];
 
-        // TMDB lists every crew member with a 'job'. Take the first one whose job is Director;
-        // `break` leaves the loop as soon as it's found.
+        // Find the first crew member TMDB lists as the director.
         $director = null;
         foreach ($crew as $member) {
             if ($member['job'] === 'Director') {
@@ -51,8 +49,7 @@ class TmdbAdapter
             }
         }
 
-        // Writers can appear under several job titles, and the same person can hold more than
-        // one of them — $seenWriterIds makes sure each person is listed once.
+        // A person may have several writing credits. Keep each writer only once.
         $writers = [];
         $seenWriterIds = [];
         foreach ($crew as $member) {
@@ -62,8 +59,7 @@ class TmdbAdapter
             }
         }
 
-        // Sort the cast by TMDB's billing 'order' (0 = top billing) and keep the first four.
-        // usort sorts a list with a comparison function; <=> gives -1/0/1 for less/equal/greater.
+        // Put cast members in the order TMDB lists them in the credits, then keep the first four.
         $castList = $data['credits']['cast'] ?? [];
         usort($castList, fn(array $a, array $b) => ($a['order'] ?? 999) <=> ($b['order'] ?? 999));
 
@@ -72,8 +68,7 @@ class TmdbAdapter
             array_slice($castList, 0, 4)
         );
 
-        // Our field names on the left, TMDB's on the right. Only the first two genres are kept.
-        // array_column(list, 'name') pulls just the 'name' out of each entry.
+        // Use this website's field names and keep only the first two genre names.
         return [
             'tmdb_id' => $data['id'],
             'title' => $data['title'] ?? '',
@@ -88,18 +83,17 @@ class TmdbAdapter
         ];
     }
 
-    // Shared HTTP call for every TMDB endpoint: adds the auth header, checks the response, decodes JSON.
+    // Send a request to TMDB and return the information it sends back.
     private function request(string $path, array $query): array
     {
         if ($this->readToken === '') {
             throw new RuntimeException('TMDB_READ_TOKEN is not set.');
         }
 
-        // http_build_query turns ['query' => 'alien'] into "query=alien" for the address.
+        // Add the search options to the web address, for example: query=alien.
         $url = self::BASE_URL . $path . '?' . http_build_query($query);
 
-        // cURL settings: give me the response as text (instead of printing it), send the token
-        // in an Authorization header, ask for JSON, and give up after 10 seconds.
+        // Ask for a JSON reply, include our access token, and stop waiting after 10 seconds.
         $ch = curl_init($url);
         curl_setopt_array($ch, [
             CURLOPT_RETURNTRANSFER => true,
@@ -114,9 +108,8 @@ class TmdbAdapter
         $status = curl_getinfo($ch, CURLINFO_HTTP_CODE);
         $error = curl_error($ch);
 
-        // Three things can go wrong: no connection at all, a non-200 status (e.g. 401 bad token,
-        // 404 unknown movie), or a body that isn't valid JSON. Each becomes a readable error
-        // that the admin page shows as a message. The technical details go to the log instead.
+        // If TMDB cannot be reached or reports a problem, save the details in the server log
+        // and show a simple message on the admin page.
         if ($response === false) {
             error_log('TMDB request failed: ' . $error);
             throw new RuntimeException('Could not reach the movie database. Please try again.');
@@ -127,7 +120,7 @@ class TmdbAdapter
             throw new RuntimeException('Could not get results from the movie database. Please try again.');
         }
 
-        // json_decode(..., true) turns JSON text into PHP lists (true = lists, not objects).
+        // Convert TMDB's reply into data PHP can use.
         $decoded = json_decode($response, true);
 
         if (!is_array($decoded)) {

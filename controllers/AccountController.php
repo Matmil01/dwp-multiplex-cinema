@@ -1,10 +1,12 @@
 <?php
 
+// Handles account requests: showing login, registration, and profile pages, and processing sign-up,
+// login, booking cancellation, and logout.
 class AccountController
 {
     private const PASSWORD_MIN_LENGTH = 8;
 
-    // GET /register: show an empty form. The view expects these three variables to exist.
+    // Start with empty name and email fields, with no error to show.
     public function showRegisterForm(): void
     {
         $name = '';
@@ -14,14 +16,14 @@ class AccountController
         require __DIR__ . '/../templates/account/register.php';
     }
 
-    // POST /register. The four values were already trimmed / forced to text by public/index.php.
+    // Handle the submitted details after public/index.php has made sure they are text.
     public function register(string $name, string $email, string $password, string $passwordConfirm): void
     {
         $error = null;
 
-        // Checked first, so every attempt counts: 5 per hour per visitor (see classes/RateLimit.php).
+        // Allow five registration tries per hour from the same IP address, even if details are invalid.
         if (!RateLimit::allows('register', 5, 3600)) {
-            // 429 = "too many requests". The form is still shown, with what was typed.
+            // Mark the request as over the limit, then show the form again with the entered details.
             http_response_code(429);
             $error = 'Too many registration attempts. Please wait up to an hour and try again.';
         } elseif ($name === '' || strlen($name) > 100) {
@@ -35,10 +37,10 @@ class AccountController
         } elseif (User::emailExists($email)) {
             $error = 'An account with that email already exists.';
         } else {
-            // All checks passed. User::create() hashes the password before saving.
+            // All checks passed. User::create() saves a scrambled version of the password, not the original.
             User::create($name, $email, $password);
 
-            // The account exists either way, so a failed welcome email is ignored.
+            // The account is already saved, so a problem sending this email won't undo registration.
             $siteUrl = (require __DIR__ . '/../config/config.php')['site_url'];
             $html = Mailer::render('welcome', ['name' => $name, 'email' => $email, 'siteUrl' => $siteUrl]);
             Mailer::send($email, 'Welcome to Untitled Cinema', $html, null, true);
@@ -50,7 +52,7 @@ class AccountController
         require __DIR__ . '/../templates/account/register.php';
     }
 
-    // Pages that need a login redirect here with ?reason=, so the form can say why you were sent to it.
+    // Show a message explaining why someone was sent to the login page.
     private const LOGIN_REASONS = [
         'booking' => 'Log in to book seats.',
         'profile' => 'Log in to see your profile.',
@@ -69,7 +71,7 @@ class AccountController
 
     public function login(string $email, string $password): void
     {
-        // Checked first, so every attempt counts: 20 per 15 minutes per visitor (see classes/RateLimit.php).
+        // Limit each IP address to 20 login attempts every 15 minutes.
         if (!RateLimit::allows('login', 20, 900)) {
             http_response_code(429);
             $error = 'Too many login attempts. Please wait 15 minutes and try again.';
@@ -81,9 +83,7 @@ class AccountController
 
         $user = User::findByEmail($email);
 
-        // A locked account is refused before the password is even checked, so guessing gains nothing.
-        // (After 5 wrong passwords User::recordFailedLogin sets locked_until 15 minutes ahead.
-        // This slows down "brute force" attacks that try thousands of passwords in a row.)
+        // Stop here if five wrong passwords have locked this account for 15 minutes.
         if ($user && $user['locked_until'] !== null && strtotime($user['locked_until']) > time()) {
             $error = 'Too many failed attempts. Please try again in 15 minutes.';
             $notice = null;
@@ -92,19 +92,19 @@ class AccountController
             return;
         }
 
-        // One generic message for both cases, so the form doesn't reveal which emails are registered.
+        // Use the same message for an unknown email and a wrong password, so people can't tell whether an account exists.
         if ($user && password_verify($password, $user['password_hash'])) {
             User::clearFailedLogins((int) $user['id']);
             session_regenerate_id(true);
             $_SESSION['user_id'] = (int) $user['id'];
             $_SESSION['role'] = $user['role'];
 
-            // Admins land on the dashboard, customers on their profile.
+            // Send admins to the dashboard and customers to their profile.
             header('Location: ' . ($user['role'] === 'admin' ? '/admin' : '/profile'));
             exit;
         }
 
-        // Wrong password for a real account: count it towards the lockout.
+        // If the email belongs to an account, record this wrong password toward its temporary lock.
         if ($user) {
             User::recordFailedLogin((int) $user['id']);
         }

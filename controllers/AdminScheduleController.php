@@ -1,10 +1,9 @@
 <?php
 
+// Handles the admin schedule: showing the timetable and adding, editing, moving, copying, or deleting showings.
 class AdminScheduleController
 {
-    // Runs before every action on this page, including the JSON endpoints.
-    // (A constructor runs automatically when `new AdminScheduleController()` is created in
-    // public/index.php, which happens before any of the functions below is called.)
+    // Before handling a schedule request, make sure there are enough future showings.
     public function __construct()
     {
         AutoSchedule::ensureBuffer();
@@ -15,7 +14,7 @@ class AdminScheduleController
         $this->showPage($this->validDate($date), null, null, $query);
     }
 
-    // The date comes from the address bar; anything that isn't a real Y-m-d date falls back to today.
+    // Use the requested date if it is real; otherwise use today's date.
     private function validDate(string $date): string
     {
         $parsed = DateTime::createFromFormat('Y-m-d', $date);
@@ -23,28 +22,28 @@ class AdminScheduleController
         return $parsed && $parsed->format('Y-m-d') === $date ? $date : date('Y-m-d');
     }
 
-    // Throws unless $time ("HH:MM") is at/after opening and before closing: the rule Settings enforces from the other side.
-    // The database gives "10:00:00", so substr(..., 0, 5) cuts it down to "10:00".
+    // Only allow showings to start during the cinema's opening hours.
+    // Times from the database include seconds (10:00:00); keep just hours and minutes (10:00).
     private function requireOpeningHours(string $time): void
     {
         $company = CompanyInfo::find();
         $opening = substr($company['opening_time'], 0, 5);
         $closing = substr($company['closing_time'], 0, 5);
 
-        // Same-length HH:MM strings compare correctly as text.
+        // Times written as HH:MM compare in the same order as they do on a clock.
         if ($time < $opening || $time >= $closing) {
             throw new RuntimeException("Showings must start within opening hours ($opening to $closing).");
         }
     }
 
-    // Throws unless $input describes a showing the drag-and-drop endpoints can save.
+    // Check that a showing sent from the schedule grid has a valid date, time, movie, and screen.
     private function validateGridInput(array $input): void
     {
         $parsed = DateTime::createFromFormat('Y-m-d H:i:s', $input['show_datetime'] ?? '');
         if (!$parsed || $parsed->format('Y-m-d H:i:s') !== $input['show_datetime']) {
             throw new RuntimeException('Invalid showing time.');
         }
-        // Characters 11-15 of "2026-10-31 20:05:00" are the "20:05" part.
+        // In "2026-10-31 20:05:00", the time is "20:05".
         $this->requireOpeningHours(substr($input['show_datetime'], 11, 5));
         if ((int) ($input['movie_id'] ?? 0) === 0 || (int) ($input['screen_id'] ?? 0) === 0) {
             throw new RuntimeException('Invalid movie or screen.');
@@ -69,7 +68,7 @@ class AdminScheduleController
         }
     }
 
-    // The form: a movie (picked from a search list), a screen, and a time for the page's $date.
+    // Save the movie, screen, and time chosen for this date.
     public function save(string $date, array $input): void
     {
         $saveError = null;
@@ -83,8 +82,7 @@ class AdminScheduleController
         } else {
             try {
                 $this->requireOpeningHours($input['show_time']);
-                // The form only has a time ("20:00"); glue the page's date in front to make the
-                // full "2026-10-31 20:00:00" the database column expects.
+                // The form has only a time, so add the selected date and seconds to make a full date and time.
                 Showing::save([
                     'id' => ($input['id'] ?? '') !== '' ? (int) $input['id'] : null,
                     'movie_id' => (int) $input['movie_id'],
@@ -94,14 +92,14 @@ class AdminScheduleController
                 header('Location: /admin/schedule?date=' . urlencode($date) . '&saved=1');
                 exit;
             } catch (PDOException $e) {
-                // Database errors go to the log and the generic error page, not onto this page.
+                // Let the site's general error handler record the details and show a generic error page.
                 throw $e;
             } catch (RuntimeException $e) {
                 $saveError = $e->getMessage();
             }
         }
 
-        // If saving failed, refill the form with what you submitted instead of the old saved values.
+        // If saving failed, put the submitted details back in the form so they can be corrected.
         $editor = [
             'id' => ($input['id'] ?? '') !== '' ? (int) $input['id'] : null,
             'movie_id' => (int) ($input['movie_id'] ?? 0),
@@ -118,7 +116,7 @@ class AdminScheduleController
         try {
             Showing::delete($id);
         } catch (PDOException $e) {
-            // Database errors go to the log and the generic error page, not onto this page.
+            // Let the site's general error handler record the details and show a generic error page.
             throw $e;
         } catch (RuntimeException $e) {
             $this->showPage($date, $e->getMessage(), null, []);
@@ -129,17 +127,14 @@ class AdminScheduleController
         exit;
     }
 
-    // Drag-and-drop grid endpoint: same save path as the form, just responds with JSON instead of redirecting.
-    // Content-Type tells the browser "this response is JSON data, not an HTML page".
-    // json_encode() turns a PHP list into JSON text, e.g. ['ok' => true] -> {"ok":true}.
-    // Status 422 ("unprocessable") on failure lets the script tell success from failure
-    // without even reading the body.
+    // The schedule grid sends changes here without reloading the page. Reply with data its script can read.
     public function move(array $input): void
     {
+        // Tell the browser this reply is data for the page, not a new web page.
         header('Content-Type: application/json');
         try {
             $this->validateGridInput($input);
-            // id 0 would make Showing::save() insert a new showing instead of moving one.
+            // Without an existing showing id, this would add a showing instead of moving one.
             if ((int) ($input['id'] ?? 0) === 0) {
                 throw new RuntimeException('Invalid showing.');
             }
@@ -154,15 +149,17 @@ class AdminScheduleController
             // Database errors go to the log and the generic error page, not into the alert.
             throw $e;
         } catch (RuntimeException $e) {
+            // Tell the page script the change failed, along with the reason.
             http_response_code(422);
             echo json_encode(['ok' => false, 'error' => $e->getMessage()]);
         }
         exit;
     }
 
-    // Duplicate-on-timeline endpoint: same movie/screen as the clicked block, placed right after it ends.
+    // Add another showing of the same movie on the same screen, right after the selected one ends.
     public function duplicate(array $input): void
     {
+        // Tell the browser this reply is data for the page, not a new web page.
         header('Content-Type: application/json');
         try {
             $this->validateGridInput($input);
@@ -177,6 +174,7 @@ class AdminScheduleController
             // Database errors go to the log and the generic error page, not into the alert.
             throw $e;
         } catch (RuntimeException $e) {
+            // Tell the page script the change failed, along with the reason.
             http_response_code(422);
             echo json_encode(['ok' => false, 'error' => $e->getMessage()]);
         }
@@ -185,8 +183,7 @@ class AdminScheduleController
 
     private function showPage(string $date, ?string $saveError, ?array $editor, array $query): void
     {
-        // ?edit_id=5 in the address: pre-fill the form with that showing (unless a failed save
-        // already provided $editor with the admin's unsaved input).
+        // If editing a showing, fill the form with its saved details unless a failed save already supplied the edits.
         if ($editor === null && isset($query['edit_id'])) {
             $editor = Showing::find((int) $query['edit_id']);
             if ($editor) {
@@ -194,36 +191,33 @@ class AdminScheduleController
             }
         }
 
-        // The grid spans the cinema's opening hours. substr("10:00:00", 0, 2) = "10" -> 10.
+        // Set the timetable's first and last hour. Round the closing time up if it includes extra minutes.
         $company = CompanyInfo::find();
         $openingHour = (int) substr($company['opening_time'], 0, 2);
-        // Rounds a closing time with leftover minutes (e.g. 23:59) up to the next full hour column.
         $closingHour = (int) substr($company['closing_time'], 0, 2) + ((int) substr($company['closing_time'], 3, 2) > 0 ? 1 : 0);
 
         $movies = Movie::all();
         $screens = Showing::screens();
 
-        // For every showing on this date, work out where its block sits on the timeline and
-        // sort it into its screen's row. $showingsByScreen[screen id] = list of showings.
+        // Work out where each showing belongs on the timetable and group it under its screen.
         $showingsByScreen = [];
         foreach (Showing::forDate($date) as $showing) {
             $startTimestamp = strtotime($showing['show_datetime']);
-            // A movie with no runtime set still needs a visible block; assume 90 minutes for drawing.
+            // If a movie's length is missing, use 90 minutes so it still appears on the timetable.
             $duration = $showing['duration_minutes'] ?: 90;
 
-            // [$a, $b] = f() unpacks a two-item list into two variables.
+            // Work out where the showing block starts and how wide it should be on the timetable.
             [$showing['left'], $showing['width']] = $this->timelineStyle($showing['show_datetime'], $duration, $openingHour, $closingHour);
             $showing['minutes'] = $this->timelineMinutes($showing['show_datetime'], $openingHour);
             $showing['duration'] = (int) $duration;
             $showing['start_time'] = date('H:i', $startTimestamp);
-            // Timestamps are in seconds, so minutes * 60.
+            // Add the movie's length in seconds to find its ending time.
             $showing['end_time'] = date('H:i', $startTimestamp + $duration * 60);
 
             $showingsByScreen[$showing['screen_id']][] = $showing;
         }
 
-        // The week strip above the grid: Monday..Sunday of the week $date falls in, plus
-        // prev/next week links. strtotime() understands phrases like 'monday this week'.
+        // Get the seven dates in this week and the dates used for the previous and next week links.
         $weekStart = strtotime('monday this week', strtotime($date));
         $weekDays = [];
         for ($i = 0; $i < 7; $i++) {
@@ -238,10 +232,9 @@ class AdminScheduleController
         require __DIR__ . '/../templates/admin/schedule.php';
     }
 
-    // Grid covers the company's opening-closing window; returns a block's left/width as % of that span.
-    // Example with 10:00-24:00 (840 minutes): a 20:00 showing starts 600 minutes in -> left = 600/840
-    // = 71%; a 120-minute film -> width = 120/840 = 14%. The view puts these straight into CSS.
-    // max()/min() clamp the numbers so a block never leaves the grid and is never thinner than 3%.
+    // Turn a showing's start time and length into its position and width across the timetable.
+    // For example, on a 10:00-to-midnight timetable, a 20:00 showing starts about 71% of the way across.
+    // Keep the block inside the timetable and at least 3% wide so it remains visible.
     private function timelineStyle(string $showDatetime, int $durationMinutes, int $openingHour, int $closingHour): array
     {
         $startOfSpan = strtotime(date('Y-m-d', strtotime($showDatetime)) . " $openingHour:00");
@@ -254,7 +247,7 @@ class AdminScheduleController
         return [$left, $width];
     }
 
-    // Raw (unclamped) minutes since the grid's opening-hour start, for the drag script's snapping math.
+    // Give the grid script the minutes after opening, so it can line a moved showing up with the timetable.
     private function timelineMinutes(string $showDatetime, int $openingHour): int
     {
         $startOfSpan = strtotime(date('Y-m-d', strtotime($showDatetime)) . " $openingHour:00");

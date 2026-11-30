@@ -1,10 +1,11 @@
 <?php
 
+// Shows the public news list and individual article pages.
 class NewsController
 {
     public function index(): void
     {
-        // A list of rows (plain lists), newest first.
+        // Get the articles for the news list, newest first.
         $articles = News::all();
 
         require __DIR__ . '/../templates/news.php';
@@ -12,7 +13,7 @@ class NewsController
 
     public function show(int $id): void
     {
-        // A News object (so the view writes $article->title), or null if hidden/not found.
+        // Find this article. It won't be returned if it is unpublished or doesn't exist.
         $article = News::find($id);
 
         if (!$article) {

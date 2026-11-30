@@ -1,5 +1,6 @@
 <?php
 
+// When enabled, copies recent showings forward to keep the schedule filled about two weeks ahead.
 class AutoSchedule
 {
     private const BUFFER_DAYS = 14;
@@ -7,7 +8,7 @@ class AutoSchedule
 
     public static function ensureBuffer(): void
     {
-        // Switched on/off with auto_schedule_enabled in the config file; when off, nothing happens.
+        // Do nothing if automatic scheduling is turned off in config.php.
         if (!(require __DIR__ . '/../config/config.php')['auto_schedule_enabled']) {
             return;
         }
@@ -28,6 +29,7 @@ class AutoSchedule
 
     private static function copyWeekForward(PDO $db, string $furthestDatetime): void
     {
+        // Repeat the showings from the last week, placing each one a week later.
         $weekStart = (new DateTime($furthestDatetime))->modify('-7 days')->format('Y-m-d H:i:s');
 
         $stmt = $db->prepare(
@@ -47,6 +49,7 @@ class AutoSchedule
             try {
                 $insert->execute([$row['movie_id'], $row['screen_id'], $newDatetime]);
             } catch (PDOException $e) {
+                // If this showing overlaps another, skip it and continue with the rest.
                 if ($e->getCode() !== '45000') {
                     throw $e;
                 }
