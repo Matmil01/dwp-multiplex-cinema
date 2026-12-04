@@ -83,9 +83,9 @@ erDiagram
 
     MOVIES }o--o{ GENRES : has
     MOVIES ||--o{ MOVIE_CREDITS : has
-    PEOPLE ||--o{ MOVIE_CREDITS : contributes_to
-    MOVIES ||--o{ SHOWINGS : scheduled_as
+    PEOPLE ||--o{ MOVIE_CREDITS : "appears in"
+    MOVIES ||--o{ SHOWINGS : "is shown in"
     SCREENS ||--o{ SHOWINGS : hosts
     USERS ||--o{ BOOKINGS : makes
-    SHOWINGS ||--o{ BOOKINGS : booked_for
+    SHOWINGS ||--o{ BOOKINGS : receives
     BOOKINGS ||--|{ BOOKING_SEATS : reserves
