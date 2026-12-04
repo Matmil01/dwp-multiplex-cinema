@@ -27,14 +27,10 @@ erDiagram
     }
     SHOWINGS {
         int id PK
-        int movie_id FK
-        int screen_id FK
         datetime show_datetime
     }
     MOVIE_CREDITS {
         int id PK
-        int movie_id FK
-        int person_id FK
         string role
         int billing_order
     }
@@ -69,16 +65,12 @@ erDiagram
     }
     BOOKINGS {
         int id PK
-        int user_id FK
-        int showing_id FK
         string status
         decimal price_per_seat
         datetime created_at
     }
     BOOKING_SEATS {
         int id PK
-        int booking_id FK
-        int showing_id FK
         string seat_row
         int seat_number
     }
@@ -89,8 +81,7 @@ erDiagram
         datetime attempted_at
     }
 
-    MOVIES ||--o{ MOVIE_GENRES : has
-    GENRES ||--o{ MOVIE_GENRES : contains
+    MOVIES }o--o{ GENRES : has
     MOVIES ||--o{ MOVIE_CREDITS : has
     PEOPLE ||--o{ MOVIE_CREDITS : contributes_to
     MOVIES ||--o{ SHOWINGS : scheduled_as
@@ -98,9 +89,3 @@ erDiagram
     USERS ||--o{ BOOKINGS : makes
     SHOWINGS ||--o{ BOOKINGS : booked_for
     BOOKINGS ||--|{ BOOKING_SEATS : reserves
-    SHOWINGS ||--o{ BOOKING_SEATS : holds
-
-    MOVIE_GENRES {
-        int movie_id PK, FK
-        int genre_id PK, FK
-    }
