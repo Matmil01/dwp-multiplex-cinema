@@ -42,6 +42,19 @@
 	border-top: 1px solid var(--color-border);
 }
 
+.table-actions {
+	display: flex;
+	align-items: center;
+	gap: 0.75rem;
+	font-size: 1rem;
+}
+
+.table-actions .inline-link {
+	background: transparent;
+	font: inherit;
+	cursor: pointer;
+}
+
 .page-heading {
 	display: flex;
 	align-items: center;
@@ -269,7 +282,8 @@
 }
 
 .catalog-item__actions .inline-link,
-.admin-list-item__actions .inline-link {
+.admin-list-item__actions .inline-link,
+.table-actions .inline-link {
 	display: inline-block;
 	padding: var(--space-1) var(--space-2);
 	border: 1px solid var(--color-border-soft);
@@ -278,7 +292,8 @@
 }
 
 .catalog-item__actions .inline-link:hover,
-.admin-list-item__actions .inline-link:hover {
+.admin-list-item__actions .inline-link:hover,
+.table-actions .inline-link:hover {
 	background: var(--color-border);
 	color: var(--color-page);
 }

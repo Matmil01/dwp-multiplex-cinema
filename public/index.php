@@ -83,6 +83,16 @@ $routes = [
         (string) ($_POST['password_confirm'] ?? '')
     ),
     'GET /profile'      => fn() => (new AccountController())->profile($userId, $_GET),
+    'GET /verify'       => fn() => (new AccountController())->verifyEmail((string) ($_GET['token'] ?? '')),
+    'POST /verify/resend' => fn() => (new AccountController())->resendVerification(trim((string) ($_POST['email'] ?? ''))),
+    'GET /forgot-password' => fn() => (new AccountController())->showForgotForm(),
+    'POST /forgot-password' => fn() => (new AccountController())->sendResetLink(trim((string) ($_POST['email'] ?? ''))),
+    'GET /reset-password' => fn() => (new AccountController())->showResetForm((string) ($_GET['token'] ?? '')),
+    'POST /reset-password' => fn() => (new AccountController())->resetPassword(
+        (string) ($_POST['token'] ?? ''),
+        (string) ($_POST['password'] ?? ''),
+        (string) ($_POST['password_confirm'] ?? '')
+    ),
     'POST /logout'      => fn() => (new AccountController())->logout(),
     'POST /profile/cancel' => fn() => (new AccountController())->cancelBooking($userId, (int) ($_POST['booking_id'] ?? 0)),
 
@@ -92,7 +102,9 @@ $routes = [
     'GET /admin'           => fn() => (new AdminDashboardController())->index(),
     'GET /admin/bookings'  => fn() => (new AdminBookingController())->index($_GET),
     'GET /admin/showing-seats' => fn() => (new AdminBookingController())->showingSeats((int) ($_GET['showing'] ?? 0), $_GET),
-    'GET /admin/users'     => fn() => (new AdminUserController())->index(),
+    'GET /admin/users'     => fn() => (new AdminUserController())->index($_GET),
+    'POST /admin/users/delete' => fn() => (new AdminUserController())->delete((int) ($_POST['user_id'] ?? 0)),
+    'POST /admin/users/reset' => fn() => (new AdminUserController())->sendReset((int) ($_POST['user_id'] ?? 0)),
     'POST /admin/bookings/cancel' => fn() => (new AdminBookingController())->cancel((int) ($_POST['booking_id'] ?? 0), (int) ($_POST['showing_id'] ?? 0)),
     'GET /admin/movies'    => fn() => (new AdminMovieController())->index($_GET),
     'POST /admin/movies'   => fn() => (new AdminMovieController())->handlePost($textPost, $_GET),

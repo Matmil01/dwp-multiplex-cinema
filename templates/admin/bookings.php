@@ -11,6 +11,7 @@ require __DIR__ . '/../../components/screen-format.php';
     <link rel="stylesheet" href="/assets/css/base.css">
     <link rel="stylesheet" href="/assets/css/nav-footer.css">
     <link rel="stylesheet" href="/assets/css/admin.css">
+    <link rel="stylesheet" href="/assets/css/movies.css">
 </head>
 <body class="site-body">
     <header class="site-header">
@@ -21,6 +22,11 @@ require __DIR__ . '/../../components/screen-format.php';
         <?php require __DIR__ . '/../../components/snackbar.php'; ?>
         <section>
             <h2 class="section-title">Bookings</h2>
+            <div class="filter-tabs">
+                <a href="?when=all" class="filter-tab <?= $when === 'all' ? 'filter-tab--active' : '' ?>">All</a>
+                <a href="?when=future" class="filter-tab <?= $when === 'future' ? 'filter-tab--active' : '' ?>">Future</a>
+                <a href="?when=past" class="filter-tab <?= $when === 'past' ? 'filter-tab--active' : '' ?>">Past</a>
+            </div>
             <?php if (empty($bookings)): ?>
                 <p class="empty-message">No bookings yet.</p>
             <?php else: ?>

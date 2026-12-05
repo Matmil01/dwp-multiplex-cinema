@@ -100,6 +100,7 @@ CREATE TABLE company_info (
 -- Store a protected version of the password, not the password itself.
 -- failed_logins counts consecutive wrong passwords; locked_until says when another login attempt is allowed.
 -- email_verified_at is empty until the owner clicks the link we email; unverified accounts can't log in.
+-- created_at is empty for accounts that existed before signup dates were recorded.
 -- Each email can belong to only one account. New accounts are customers; admin access is set up separately (see seeddata.sql).
 CREATE TABLE users (
    id INT AUTO_INCREMENT PRIMARY KEY,
@@ -110,7 +111,7 @@ CREATE TABLE users (
    failed_logins TINYINT NOT NULL DEFAULT 0,
    locked_until DATETIME NULL,
    email_verified_at DATETIME NULL,
-   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+   created_at DATETIME NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 -- One-time links sent by email (type 'verify' now; 'reset' for password resets later).

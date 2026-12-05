@@ -5,7 +5,15 @@ class AdminBookingController
 {
     public function index(array $query): void
     {
+        // Accept only the three filters the page offers. For anything else, show all bookings.
+        $when = in_array($query['when'] ?? '', ['future', 'past'], true) ? $query['when'] : 'all';
+
         $bookings = Booking::all();
+        if ($when !== 'all') {
+            // A booking is "future" until its showing starts.
+            $bookings = array_filter($bookings, fn($booking) => Booking::isOpen($booking) === ($when === 'future'));
+        }
+
         [$snackbarType, $snackbarMessage] = $this->cancelSnackbar($query);
 
         require __DIR__ . '/../templates/admin/bookings.php';

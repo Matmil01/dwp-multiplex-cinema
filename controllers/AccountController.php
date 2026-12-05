@@ -38,12 +38,9 @@ class AccountController
             $error = 'An account with that email already exists.';
         } else {
             // All checks passed. User::create() saves a scrambled version of the password, not the original.
-            User::create($name, $email, $password);
+            $newUserId = User::create($name, $email, $password);
 
-            // The account is already saved, so a problem sending this email won't undo registration.
-            $siteUrl = (require __DIR__ . '/../config/config.php')['site_url'];
-            $html = Mailer::render('welcome', ['name' => $name, 'email' => $email, 'siteUrl' => $siteUrl]);
-            Mailer::send($email, 'Welcome to Untitled Cinema', $html, null, true);
+            $this->sendVerificationEmail($newUserId, $name, $email);
 
             header('Location: /login?reason=registered');
             exit;
@@ -52,12 +49,123 @@ class AccountController
         require __DIR__ . '/../templates/account/register.php';
     }
 
+    // The account is already saved, so a problem sending this email won't undo registration; "resend" covers it.
+    private function sendVerificationEmail(int $userId, string $name, string $email): void
+    {
+        $siteUrl = (require __DIR__ . '/../config/config.php')['site_url'];
+        $token = User::createToken($userId, 'verify', 24 * 60);
+        $html = Mailer::render('welcome', ['name' => $name, 'verifyUrl' => $siteUrl . '/verify?token=' . $token]);
+        Mailer::send($email, 'Confirm your email for Untitled Cinema', $html, null, true);
+    }
+
+    // The link in the email lands here. A good link marks the email as confirmed and can't be used again.
+    public function verifyEmail(string $token): void
+    {
+        $userId = $token !== '' ? User::consumeToken($token, 'verify') : null;
+
+        if ($userId !== null) {
+            User::markVerified($userId);
+        }
+
+        header('Location: /login?reason=' . ($userId !== null ? 'verified' : 'verify_failed'));
+        exit;
+    }
+
+    // Always answers the same way, so this can't be used to find out which emails have accounts.
+    public function resendVerification(string $email): void
+    {
+        if (!RateLimit::allows('resend', 5, 3600)) {
+            http_response_code(429);
+            $email = '';
+            $error = 'Too many requests. Please wait up to an hour and try again.';
+            $notice = null;
+
+            require __DIR__ . '/../templates/account/login.php';
+            return;
+        }
+
+        $user = User::findByEmail($email);
+
+        if ($user && $user['email_verified_at'] === null) {
+            $this->sendVerificationEmail((int) $user['id'], $user['name'], $user['email']);
+        }
+
+        header('Location: /login?reason=resent');
+        exit;
+    }
+
+    public function showForgotForm(): void
+    {
+        $error = null;
+
+        require __DIR__ . '/../templates/account/forgot-password.php';
+    }
+
+    // Always answers the same way, so this can't be used to find out which emails have accounts.
+    public function sendResetLink(string $email): void
+    {
+        if (!RateLimit::allows('forgot', 5, 3600)) {
+            http_response_code(429);
+            $error = 'Too many requests. Please wait up to an hour and try again.';
+
+            require __DIR__ . '/../templates/account/forgot-password.php';
+            return;
+        }
+
+        $user = User::findByEmail($email);
+
+        if ($user) {
+            Mailer::sendPasswordReset($user);
+        }
+
+        header('Location: /login?reason=reset_sent');
+        exit;
+    }
+
+    // Opening the link only shows the form; the link is not used up until a new password is submitted.
+    public function showResetForm(string $token): void
+    {
+        $error = null;
+
+        require __DIR__ . '/../templates/account/reset-password.php';
+    }
+
+    // The new password is checked before the link is used up, so a typo doesn't waste the link.
+    public function resetPassword(string $token, string $password, string $passwordConfirm): void
+    {
+        $error = null;
+
+        if (strlen($password) < self::PASSWORD_MIN_LENGTH) {
+            $error = 'Password must be at least ' . self::PASSWORD_MIN_LENGTH . ' characters.';
+        } elseif ($password !== $passwordConfirm) {
+            $error = 'Passwords do not match.';
+        } else {
+            $userId = $token !== '' ? User::consumeToken($token, 'reset') : null;
+
+            if ($userId === null) {
+                $error = 'This reset link is invalid or has expired. Request a new one.';
+            } else {
+                User::setPassword($userId, $password);
+
+                header('Location: /login?reason=password_reset');
+                exit;
+            }
+        }
+
+        require __DIR__ . '/../templates/account/reset-password.php';
+    }
+
     // Show a message explaining why someone was sent to the login page.
     private const LOGIN_REASONS = [
         'booking' => 'Log in to book seats.',
         'profile' => 'Log in to see your profile.',
         'admin' => 'Log in with an admin account to open the admin area.',
-        'registered' => 'Account created. Log in to continue.',
+        'registered' => 'Account created. We emailed you a link to confirm your address; open it, then log in.',
+        'verified' => 'Email confirmed. You can log in now.',
+        'verify_failed' => 'That confirmation link is invalid or has expired. Log in to get a new one.',
+        'resent' => 'If that account still needs confirming, we have sent a new link.',
+        'reset_sent' => 'If an account with that email exists, we have sent a link to reset the password.',
+        'password_reset' => 'Password changed. You can log in now.',
     ];
 
     public function showLoginForm(string $reason): void
@@ -94,6 +202,16 @@ class AccountController
 
         // Use the same message for an unknown email and a wrong password, so people can't tell whether an account exists.
         if ($user && password_verify($password, $user['password_hash'])) {
+            // Right password but the email was never confirmed: no session, and the page offers a new link.
+            if ($user['email_verified_at'] === null) {
+                $error = 'Please confirm your email address first. Check your inbox for the link.';
+                $notice = null;
+                $unverifiedEmail = $user['email'];
+
+                require __DIR__ . '/../templates/account/login.php';
+                return;
+            }
+
             User::clearFailedLogins((int) $user['id']);
             session_regenerate_id(true);
             $_SESSION['user_id'] = (int) $user['id'];

@@ -1,6 +1,6 @@
 <?php
 
-// Tracks recent sign-up, login, and contact form attempts from each IP.
+// Tracks recent sign-up, login, contact, confirmation-link, and password-reset requests from each IP.
 class RateLimit
 {
     // Checks whether this address has tried this task too many times recently.

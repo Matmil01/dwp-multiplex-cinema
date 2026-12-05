@@ -34,7 +34,15 @@
                 <?php endif; ?>
                 <button type="submit" class="base-button">Log In</button>
             </form>
+            <?php if (!empty($unverifiedEmail)): ?>
+                <form method="post" action="/verify/resend" class="form-stack account-form">
+                    <?= csrfField() ?>
+                    <input type="hidden" name="email" value="<?= htmlspecialchars($unverifiedEmail, ENT_QUOTES) ?>">
+                    <button type="submit" class="base-button">Send a new confirmation link</button>
+                </form>
+            <?php endif; ?>
             <p class="form-helper-text">Don't have an account? <a href="/register" class="inline-link">Register</a></p>
+            <p class="form-helper-text"><a href="/forgot-password" class="inline-link">Forgot your password?</a></p>
         </section>
     </main>
 

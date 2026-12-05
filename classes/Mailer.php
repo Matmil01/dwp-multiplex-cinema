@@ -16,6 +16,16 @@ class Mailer
 
         return ob_get_clean();
     }
+
+    // Makes a one-hour reset link for this user (a row from the users table) and emails it to them.
+    public static function sendPasswordReset(array $user): bool
+    {
+        $siteUrl = (require __DIR__ . '/../config/config.php')['site_url'];
+        $token = User::createToken((int) $user['id'], 'reset', 60);
+        $html = self::render('password-reset', ['resetUrl' => $siteUrl . '/reset-password?token=' . $token]);
+
+        return self::send($user['email'], 'Reset your Untitled Cinema password', $html, null, true);
+    }
     // Sends an email using the settings in config.php.
     public static function send(string $to, string $subject, string $body, ?string $replyTo = null, bool $html = false): bool
     {

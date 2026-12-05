@@ -14,6 +14,7 @@
     </header>
 
     <main class="site-main">
+        <?php require __DIR__ . '/../../components/snackbar.php'; ?>
         <section>
             <h1 class="section-title">Registered Users</h1>
             <?php if (empty($users)): ?>
@@ -25,6 +26,8 @@
                             <th>Name</th>
                             <th>Email</th>
                             <th>Account Type</th>
+                            <th>Registered</th>
+                            <th>Actions</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -33,6 +36,23 @@
                                 <td><?= htmlspecialchars($user['name'], ENT_QUOTES) ?></td>
                                 <td><?= htmlspecialchars($user['email'], ENT_QUOTES) ?></td>
                                 <td><?= htmlspecialchars(ucfirst($user['role']), ENT_QUOTES) ?></td>
+                                <td><?= $user['created_at'] !== null ? htmlspecialchars(date('M j, Y, H:i', strtotime($user['created_at'])), ENT_QUOTES) : 'Unknown' ?></td>
+                                <td>
+                                    <div class="table-actions">
+                                        <form method="post" action="/admin/users/reset">
+                                            <?= csrfField() ?>
+                                            <input type="hidden" name="user_id" value="<?= (int) $user['id'] ?>">
+                                            <button type="submit" class="inline-link">Send reset link</button>
+                                        </form>
+                                        <?php if ($user['role'] === 'customer'): ?>
+                                            <form method="post" action="/admin/users/delete" data-confirm="Delete this user?" data-confirm-label="Delete">
+                                                <?= csrfField() ?>
+                                                <input type="hidden" name="user_id" value="<?= (int) $user['id'] ?>">
+                                                <button type="submit" class="danger-button">Delete</button>
+                                            </form>
+                                        <?php endif; ?>
+                                    </div>
+                                </td>
                             </tr>
                         <?php endforeach; ?>
                     </tbody>
@@ -42,5 +62,6 @@
     </main>
 
     <?php require __DIR__ . '/../../components/footer.php'; ?>
+    <script src="/assets/js/confirm-dialog.js"></script>
 </body>
 </html>
