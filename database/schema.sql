@@ -99,6 +99,7 @@ CREATE TABLE company_info (
 
 -- Store a protected version of the password, not the password itself.
 -- failed_logins counts consecutive wrong passwords; locked_until says when another login attempt is allowed.
+-- email_verified_at is empty until the owner clicks the link we email; unverified accounts can't log in.
 -- Each email can belong to only one account. New accounts are customers; admin access is set up separately (see seeddata.sql).
 CREATE TABLE users (
    id INT AUTO_INCREMENT PRIMARY KEY,
@@ -107,7 +108,20 @@ CREATE TABLE users (
    password_hash VARCHAR(255) NOT NULL,
    role ENUM('customer', 'admin') NOT NULL DEFAULT 'customer',
    failed_logins TINYINT NOT NULL DEFAULT 0,
-   locked_until DATETIME NULL
+   locked_until DATETIME NULL,
+   email_verified_at DATETIME NULL,
+   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+-- One-time links sent by email (type 'verify' now; 'reset' for password resets later).
+-- Only a scrambled copy of the secret is stored, so a leaked database can't be used to build working links.
+CREATE TABLE user_tokens (
+   id INT AUTO_INCREMENT PRIMARY KEY,
+   user_id INT NOT NULL,
+   type ENUM('verify', 'reset') NOT NULL,
+   token_hash CHAR(64) NOT NULL UNIQUE,
+   expires_at DATETIME NOT NULL,
+   FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 );
 
 -- Copy the seat price into the booking so later price changes do not alter old invoices.
@@ -139,7 +153,7 @@ CREATE TABLE booking_seats (
    FOREIGN KEY (showing_id) REFERENCES showings(id)
 );
 
--- Keep recent sign-up, contact, and login attempts for each IP address.
+-- Keep recent sign-up, contact, login, confirmation-link, and password-reset requests for each IP address.
 -- The website counts attempts within a time period and blocks more once the limit is reached.
 -- These records are separate from the other tables. The website deletes attempts older than a day.
 CREATE TABLE rate_limits (

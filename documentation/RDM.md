@@ -77,7 +77,17 @@ USERS(
     password_hash VARCHAR(255),
     role ENUM('customer', 'admin'),
     failed_logins TINYINT,
-    locked_until DATETIME
+    locked_until DATETIME,
+    email_verified_at DATETIME,
+    created_at DATETIME
+)
+
+USER_TOKENS(
+    id INT PK,
+    user_id INT FK -> USERS.id,
+    type ENUM('verify', 'reset'),
+    token_hash CHAR(64) UNIQUE,
+    expires_at DATETIME
 )
 
 BOOKINGS(

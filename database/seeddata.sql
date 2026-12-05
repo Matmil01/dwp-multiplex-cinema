@@ -12,8 +12,8 @@ INSERT INTO company_info (id, tagline, description, opening_time, closing_time, 
     'Spangsbjerg Kirkevej', '103', '6700', 'Esbjerg', 'Danmark',
     '(505) 503-4455');
 
--- No demo accounts or password data are included. To create the first admin, register on the site,
--- then run: UPDATE users SET role = 'admin' WHERE email = 'the-email-you-registered';
+-- No demo accounts or password data are included. To create the first admin, register on the site and
+-- click the confirmation link in the email, then run: UPDATE users SET role = 'admin' WHERE email = 'the-email-you-registered';
 
 -- Add one example movie. Its poster comes from TMDB, like posters for movies added by an admin.
 INSERT INTO genres (name) VALUES
