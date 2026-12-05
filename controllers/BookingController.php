@@ -16,6 +16,8 @@ class BookingController
         $showing = $this->bookableShowing($showingId, $userId);
 
         if ($showing) {
+            QuentinBeingAnnoying::ensureNotEmpty($showing);
+
             // If the customer chose "Change seats" on checkout, select their earlier choices again.
             $checkout = $_SESSION['checkout'] ?? null;
             $selectedSeats = $checkout && (int) $checkout['showing_id'] === (int) $showing['id'] ? $checkout['seats'] : [];

@@ -4,6 +4,9 @@ return [
     // enable/disable automatic scheduling
     'auto_schedule_enabled' => true,
 
+    // enable/disable Quentin booking a seat in empty showings
+    'quentin_enabled' => true,
+
     'site_url' => rtrim(getenv('SITE_URL') ?: 'http://localhost:8080', '/'),
     'tmdb' => [
         'read_token' => getenv('TMDB_READ_TOKEN') ?: '',
