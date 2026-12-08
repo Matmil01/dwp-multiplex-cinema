@@ -1,0 +1,20 @@
+%%{init: {"theme": "base", "look": "classic", "flowchart": {"htmlLabels": false, "padding": 16, "nodeSpacing": 30, "rankSpacing": 30, "subGraphTitleMargin": {"top": 20, "bottom": 30}}, "themeVariables": {"background": "transparent", "primaryColor": "#161d24", "primaryTextColor": "#ebc96d", "primaryBorderColor": "#ebc96d", "lineColor": "#ebc96d", "secondaryColor": "#1c252d", "secondaryTextColor": "#d7c38a", "tertiaryColor": "#1c252d", "tertiaryTextColor": "#ebc96d", "tertiaryBorderColor": "#ebc96d", "textColor": "#ebc96d", "nodeTextColor": "#ebc96d", "nodeBorder": "#ebc96d", "defaultLinkColor": "#ebc96d", "clusterBkg": "#1c252d", "clusterBorder": "#ebc96d", "edgeLabelBackground": "transparent"}, "themeCSS": "svg, .root, .background { background: transparent !important; background-color: transparent !important; } .node rect { filter: none !important; }"}}%%
+flowchart TD
+    start(["Start"])
+    select["Select seats"]
+    rules{"Seats allowed?"}
+    review["Review order"]
+    pay["Pay with Stripe"]
+    paid{"Payment confirmed?"}
+    free{"Seats still free?"}
+    refund["Refund payment"]
+    save["Save booking"]
+    done(["Booking confirmation"])
+
+    start --> select --> rules
+    rules -- No --> select
+    rules -- Yes --> review --> pay --> paid
+    paid -- No --> review
+    paid -- Yes --> free
+    free -- No --> refund --> select
+    free -- Yes --> save --> done

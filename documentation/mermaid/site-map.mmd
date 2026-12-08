@@ -1,0 +1,50 @@
+%%{init: {"theme": "base", "look": "classic", "flowchart": {"htmlLabels": false, "padding": 24, "nodeSpacing": 40, "rankSpacing": 50, "subGraphTitleMargin": {"top": 20, "bottom": 30}}, "themeVariables": {"background": "transparent", "primaryColor": "#161d24", "primaryTextColor": "#ebc96d", "primaryBorderColor": "#ebc96d", "lineColor": "#ebc96d", "secondaryColor": "#1c252d", "secondaryTextColor": "#d7c38a", "tertiaryColor": "#1c252d", "tertiaryTextColor": "#ebc96d", "tertiaryBorderColor": "#ebc96d", "textColor": "#ebc96d", "nodeTextColor": "#ebc96d", "nodeBorder": "#ebc96d", "defaultLinkColor": "#ebc96d", "clusterBkg": "#1c252d", "clusterBorder": "#ebc96d", "edgeLabelBackground": "transparent"}, "themeCSS": "svg, .root, .background { background: transparent !important; background-color: transparent !important; } .node rect { filter: none !important; }"}}%%
+flowchart TB
+    site["Sitemap"]
+
+    site --> public
+    site --> customer
+    site --> admin
+
+    subgraph public["​<br/>Public pages<br/>​"]
+        direction TB
+        home["/"]
+        movies["/movies"]
+        movie["/movie?id=..."]
+        screens["/screens"]
+        news["/news"]
+        article["/news/article?id=..."]
+        contact["/contact"]
+
+        home --> movies --> screens --> news --> contact
+        movies --> movie
+        news --> article
+    end
+
+    subgraph customer["​<br/>Customer pages<br/>​"]
+        direction TB
+        account["/login and /register"]
+        profile["/profile"]
+        seats["/book?showing=..."]
+        checkout["/checkout"]
+        payment["/checkout/success"]
+        confirmation["/booking/success?booking=..."]
+
+        seats --> checkout --> payment --> confirmation
+        account --> profile
+    end
+
+    subgraph admin["​<br/>Admin pages<br/>​"]
+        direction TB
+        dashboard["/admin"]
+        bookings["/admin/bookings"]
+        showingSeats["/admin/showing-seats"]
+        schedule["/admin/schedule"]
+        adminMovies["/admin/movies"]
+        adminNews["/admin/news"]
+        settings["/admin/settings"]
+        users["/admin/users"]
+
+        dashboard --> schedule --> adminMovies --> bookings --> users --> adminNews --> settings
+        bookings --> showingSeats
+    end
