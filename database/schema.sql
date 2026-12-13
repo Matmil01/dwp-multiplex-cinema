@@ -1,7 +1,6 @@
--- Creates the tables and indexes used by Untitled Cinema
 SET default_storage_engine=InnoDB;
 
--- Keep TMDB's movie number to avoid importing the same movie twice.
+-- Keep TMDB's movie ID to avoid importing the same movie twice.
 CREATE TABLE movies (
    id INT AUTO_INCREMENT PRIMARY KEY,
    tmdb_id INT UNIQUE,
@@ -47,8 +46,7 @@ CREATE TABLE movie_credits (
    FOREIGN KEY (person_id) REFERENCES people(id) ON DELETE CASCADE
 );
 
--- One row for each screen. Its format identifies it, and the seat counts and aisle position describe its layout.
--- The seat picker draws seats from these settings instead of storing every seat separately. Each screen has one price.
+-- One row for each screen. Its format identifies it, and the seat counts and aisle numbers describe its layout.
 CREATE TABLE screens (
    id INT AUTO_INCREMENT PRIMARY KEY,
    type VARCHAR(10) NOT NULL,
@@ -69,9 +67,8 @@ CREATE TABLE showings (
    FOREIGN KEY (screen_id) REFERENCES screens(id) ON DELETE CASCADE
 );
 
--- News articles are separate from the movie and showing information above.
--- Articles dated in the future stay hidden from the public site (see visible_news in views.sql).
--- image_path stores where an uploaded image is saved inside public/, not the image itself.
+-- Articles dated in the future stay hidden from the public site.
+-- image_path stores where an uploaded image is saved inside public/uploads.
 CREATE TABLE news (
    id INT AUTO_INCREMENT PRIMARY KEY,
    title VARCHAR(100) NOT NULL,
@@ -97,11 +94,9 @@ CREATE TABLE company_info (
    CHECK (opening_time < closing_time)
 );
 
--- Store a protected version of the password, not the password itself.
+-- Store a hashed version of the password.
 -- failed_logins counts consecutive wrong passwords; locked_until says when another login attempt is allowed.
--- email_verified_at is empty until the owner clicks the link we email; unverified accounts can't log in.
--- created_at is empty for accounts that existed before signup dates were recorded.
--- Each email can belong to only one account. New accounts are customers; admin access is set up separately (see seeddata.sql).
+-- email_verified_at is empty until the owner clicks the link we email.
 CREATE TABLE users (
    id INT AUTO_INCREMENT PRIMARY KEY,
    name VARCHAR(100) NOT NULL,
@@ -142,7 +137,6 @@ CREATE TABLE bookings (
 -- One row for each reserved seat. Row B and seat number 4 together mean seat B4.
 -- showing_id could be found through the booking, but keeping it here lets the database stop two customers
 -- from booking the same seat, even if they try at the same time. This intentionally repeats a detail to enforce that rule.
--- Cancelling a booking removes its seat rows, making those seats available again.
 CREATE TABLE booking_seats (
    id INT AUTO_INCREMENT PRIMARY KEY,
    booking_id INT NOT NULL,
@@ -165,8 +159,6 @@ CREATE TABLE rate_limits (
    INDEX idx_rate_limits_lookup (action, ip, attempted_at)
 );
 
--- An index is like the list at the back of a book: it helps the database find matching records faster.
--- These help with common searches: showings by time and movies by title.
--- The exam requires at least two indexes that the website uses.
+-- indexes help with common searches: showings by time and movies by title.
 CREATE INDEX idx_showings_show_datetime ON showings (show_datetime);
 CREATE INDEX idx_movies_title ON movies (title);

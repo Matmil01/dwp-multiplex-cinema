@@ -1,4 +1,3 @@
--- Adds example screens, company details, a movie, showings, and a news article.
 INSERT INTO screens (type, seat_rows, seats_per_row, aisle_after, ticket_price) VALUES
     ('16mm', 5, 8, 4, 75.00),
     ('35mm', 8, 12, 6, 95.00),
@@ -12,9 +11,6 @@ INSERT INTO company_info (id, tagline, description, opening_time, closing_time, 
     'Spangsbjerg Kirkevej', '103', '6700', 'Esbjerg', 'Danmark',
     '(505) 503-4455');
 
--- No demo accounts or password data are included. To create the first admin, register on the site and
--- click the confirmation link in the email, then run: UPDATE users SET role = 'admin' WHERE email = 'the-email-you-registered';
-
 -- Add one example movie. Its poster comes from TMDB, like posters for movies added by an admin.
 INSERT INTO genres (name) VALUES
     ('Action'),
@@ -23,7 +19,7 @@ INSERT INTO genres (name) VALUES
 INSERT INTO movies (title, release_year, description, duration_minutes, poster_url) VALUES
     ('The Matrix', 1999, 'A computer programmer learns that his world is a simulation and joins a rebellion against the machines that run it.', 136, 'https://image.tmdb.org/t/p/w200/dXNAPwY7VrqMAo51EKhhCJfaGb5.jpg');
 
--- These rows assume a fresh database where generated numbers start at 1. Run this file only on a fresh install.
+-- These rows assume a fresh database where generated numbers start at 1.
 INSERT INTO movie_genres (movie_id, genre_id) VALUES
     (1, 1), (1, 2);
 
@@ -40,8 +36,6 @@ INSERT INTO movie_credits (movie_id, person_id, role, billing_order) VALUES
     (1, 4, 'cast', 2);
 
 -- Add one showing per screen at 19:30 on each of the next seven days, starting today.
--- AutoSchedule repeats the latest week to keep future showings available. TIMESTAMP combines a date and time;
--- CURDATE() means today's date. The database also checks that these showings don't overlap.
 INSERT INTO showings (movie_id, screen_id, show_datetime)
 SELECT 1, s.id, TIMESTAMP(CURDATE() + INTERVAL d.n DAY, '19:30:00')
 FROM screens s

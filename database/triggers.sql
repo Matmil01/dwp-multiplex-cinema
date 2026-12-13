@@ -1,7 +1,5 @@
 DELIMITER $$
 
--- A trigger is a rule the database runs automatically when information is added or changed.
--- These rules prevent overlapping showings and stop a booking from having more than five seats.
 -- Rule 1: Before adding a showing, compare its time and movie length with other showings on that screen.
 CREATE TRIGGER trg_showings_no_overlap_insert
 BEFORE INSERT ON showings
@@ -53,8 +51,7 @@ BEGIN
     END IF;
 END$$
 
--- Rule 3: Do not allow more than five seats in one booking, even if the website check is missed.
--- Keep this limit the same as the one in models/Booking.php.
+-- Rule 3: Do not allow more than five seats in one booking.
 CREATE TRIGGER trg_booking_seats_max
 BEFORE INSERT ON booking_seats
 FOR EACH ROW

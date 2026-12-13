@@ -1,4 +1,3 @@
--- A view is a saved query that can be read like a table; it doesn't store a separate copy of the results.
 -- Public news articles that are ready to appear on the site; future-dated articles stay hidden.
 CREATE VIEW visible_news AS
 SELECT * FROM news WHERE published_at <= CURDATE() ORDER BY published_at DESC;
