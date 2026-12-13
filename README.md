@@ -13,13 +13,6 @@ Fake movie theater for school.
 ## Live site
 https://cinema.matmil.dk/
 
-## Running locally
-1. Copy `.env.example` to `.env` and fill in keys (TMDB, Stripe test, SMTP).
-2. Run `docker compose up`.
-3. Open http://localhost:8080
-
-The database builds itself on first start from the files in `database/`, in this order:
-schema, views, triggers, seed data.
-
-No users are seeded. To get an admin account, register on the site, then run:
+## Get an admin account
+No users are seeded. Register on the site, then run:
 `UPDATE users SET role = 'admin' WHERE email = 'the-email-you-registered';`
