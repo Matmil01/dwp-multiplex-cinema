@@ -3,7 +3,7 @@
 // When enabled, books one random seat for Quentin Tarantino so a showing never looks empty in the seat picker.
 class QuentinBeingAnnoying
 {
-    private const EMAIL = 'quentin.tarantino@example.com';
+    private const EMAIL = 'quentin@newbeverly.com';
 
     public static function ensureNotEmpty(array $showing): void
     {
